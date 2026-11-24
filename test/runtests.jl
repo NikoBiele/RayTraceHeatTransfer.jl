@@ -67,7 +67,7 @@ using Test
     end
 
     @testset "Smoothing rule" begin
-        include("test_smoothing_rule.jl")
+        include("test_smoothing_methods.jl")
     end
 
     @testset "Transparent bin" begin

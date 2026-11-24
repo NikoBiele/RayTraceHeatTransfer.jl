@@ -8,6 +8,7 @@ include(joinpath(@__DIR__, "blackBody", "planckTable.jl"))
 # equilibrium
 include(joinpath(@__DIR__, "equilibrium", "WorkspaceStructs.jl"))
 include(joinpath(@__DIR__, "equilibrium", "buildSystemMatrix.jl"))
+include(joinpath(@__DIR__, "equilibrium", "exchangeSystemOperator.jl"))
 include(joinpath(@__DIR__, "equilibrium", "equilibriumGrey2D.jl"))
 include(joinpath(@__DIR__, "equilibrium", "equilibriumSpectral2D.jl"))
 include(joinpath(@__DIR__, "equilibrium", "equilibriumSurfacesGrey3D.jl"))

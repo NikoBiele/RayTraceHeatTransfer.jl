@@ -315,8 +315,8 @@ end
     mesh(400_000; method = :pathlength, seeds = 100, verbose = false)
     stats = smooth!(mesh; verbose = false)
     @test all(stats.converged)
-    @test stats.k_dykstra == [0] && stats.k_pcg_tot == [0]
-    @test stats.k_ap[1] > 0 && stats.delta_smooth[1] < 1e-10
+    @test stats.method == :ml && stats.k_pcg_tot == [0]
+    @test stats.iterations[1] > 0 && stats.delta_smooth[1] < 1e-10
     @test length(mesh.G_smooth) == A
     p = M.emission_share_matrix(mesh)
     check_smoothed(mesh.G_smooth, mesh.F_smooth, M.get_w(mesh), p)
@@ -325,9 +325,13 @@ end
     end
     @test occursin("G_smooth  16 × (", sprint(show, MIME"text/plain"(), mesh))
 
-    # a k_ap that is too small is reported, not hidden
-    stats_short = @test_logs (:warn,) match_mode = :any smooth!(mesh; k_ap = 5, verbose = false)
+    # a max_iter that is too small is reported, not hidden
+    stats_short = @test_logs((:warn,), match_mode = :any,
+                             smooth!(mesh; max_iter = 2, verbose = false))
     @test !all(stats_short.converged)
+
+    # Dykstra would fill the zero pattern of the angular factors and is refused
+    @test_throws ErrorException smooth!(mesh; method = :dykstra, verbose = false)
 
     # a new deposition invalidates the smoothed G
     smooth!(mesh; verbose = false)

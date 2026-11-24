@@ -73,11 +73,13 @@ modules in `GERT/` follow that proof.
 
 ## Building
 
-Requires `elan`. From this directory:
+Requires `elan`. The Lake project (`lakefile.toml`, `lean-toolchain`,
+`lake-manifest.json`) sits in the `papers/` folder and is shared by the papers;
+this paper's library is `GERT`. From `papers/`:
 
 ```
 lake exe cache get
-lake build
+lake build GERT
 ```
 
 The first command downloads the compiled Mathlib matching
@@ -85,10 +87,10 @@ The first command downloads the compiled Mathlib matching
 the compiler version the modules were checked with. Mathlib evolves, so a
 later snapshot may need occasional one-line fixes to lemma names.
 
-The core files need no project:
+The core files need no project. From `papers/`:
 
 ```
-lake env lean core/Thm31_basic.lean
+lake env lean exchange-factor-formulation/formal/core/Thm31_basic.lean
 ```
 
 ## Provenance and scope of the verification claim

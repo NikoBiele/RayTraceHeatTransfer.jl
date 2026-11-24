@@ -1,4 +1,4 @@
-# predict_rho_data - deterministic a priori smoothing rate estimate from geometry and F_raw.
+# predict_ap_rate - deterministic a priori smoothing rate estimate from geometry and F_raw.
 #
 # Groups surface elements into macro-surfaces (same oriented line), determines
 # pairwise blindness by using F_raw, and solves max-weight independent set
@@ -17,7 +17,7 @@
 # This is exactly the coupling the smoother sees, needs no occlusion
 # geometry, and has no group-count limit.
 
-function predict_rho_data(rtm::RayTracingDomain2D)
+function predict_ap_rate(rtm::RayTracingDomain2D)
     groups = collect_macro_surfaces(rtm)
     G      = length(groups)
     n_surf = length(rtm.surface_mapping)
@@ -55,7 +55,7 @@ function predict_rho_data(rtm::RayTracingDomain2D)
             delta_worst = delta_R_raw(F, w)        # measured, not assumed
         end
         wS > W / 2 * (1 + 1e-9) &&
-            @warn "predict_rho_data: blind set exceeds half total weight (bin $b)"
+            @warn "predict_ap_rate: blind set exceeds half total weight (bin $b)"
     end
     return (; t_data = t_worst, rho_est = rho_worst, delta_init = delta_worst, exact = exact_all,
               rho_bins = rho_bins)
@@ -67,7 +67,7 @@ end
 # exchange factors do not depend on wavelength in 3D, so the single rate is
 # repeated for every spectral bin. For a convex box of face areas A_k this gives
 # rho = 1 - (W - 2 max A_k) / (2W), W the total area.
-function predict_rho_data(rtm::SurfaceDomain3D)
+function predict_ap_rate(rtm::SurfaceDomain3D)
     parents = elementParents(rtm)
     n_surf  = length(parents)
     G       = length(rtm.facesMesh)
@@ -88,7 +88,7 @@ function predict_rho_data(rtm::SurfaceDomain3D)
     t = (2 * wS - W) / W
     rho_pred = 1 + min(t, 0.0) / 2
     wS > W / 2 * (1 + 1e-9) &&
-        @warn "predict_rho_data: blind set exceeds half total weight"
+        @warn "predict_ap_rate: blind set exceeds half total weight"
     return (; t_data = t, rho_est = rho_pred, delta_init = delta_R_raw(F, w), exact = exact,
               rho_bins = fill(rho_pred, rtm.n_spectral_bins))
 end
@@ -188,4 +188,29 @@ function mwis_groups(wg::Vector{Float64}, adj::Matrix{Bool};
     end
     rec(1, Int[], 0.0, falses(G))
     return bestS[], best[], exact[]
+end
+
+# A priori estimate of the Dykstra contraction rate. Once the active set of the
+# cone has settled on a support S, the rate is the largest eigenvalue of
+# R^-1 R_B, with R_B the dual matrix restricted to the blind pairs (outside S),
+# and each row gives the lower bound (R_B)_ii / R_ii. Here the quotient is taken
+# on the traced support. Dykstra fills some traced zeros, so this is an estimate
+# of the rate, not a bound on it.
+function dykstra_rate_estimate(F::AbstractMatrix, dual::DualSolver)
+    N = size(F, 1)
+    rho = 0.0
+    for i in 1:N
+        blind = 0.0
+        @inbounds for j in 1:N
+            if !(F[i, j] > 0 || F[j, i] > 0)
+                blind += dual.Y[i, j]
+            end
+        end
+        # a blind diagonal entry enters R_B twice, as it enters R
+        if !(F[i, i] > 0)
+            blind += dual.Y[i, i]
+        end
+        rho = max(rho, blind / (dual.rowsum[i] + dual.Y[i, i]))
+    end
+    return rho
 end

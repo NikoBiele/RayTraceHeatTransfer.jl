@@ -138,7 +138,7 @@ end
     mesh = lbl_slab_domain(W, NX_H, NX, T1, T2, model.κ_ref)
     mesh(N_RAYS; method = :pathlength, verbose = false)
     mesh.spectral_model = model
-    smooth!(mesh; verbose = false, k_dykstra = 400)
+    smooth!(mesh; verbose = false, method = :dykstra)
     solveEquilibrium!(mesh, mesh.F_smooth; max_iters = 20_000, convergence_tol = 1e-12, verbose = false)
     ψ_pkg, T_pkg = lbl_column_result(mesh, W, NX_H, T1, T2)
 

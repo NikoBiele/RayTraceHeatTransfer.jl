@@ -3,7 +3,8 @@ function (rtm::RayTracingDomain2D{VPF,VVPF,MT,VT,DIII,DII,GRID})(rays_tot::P; me
                                 seeds::Union{Vector{K},K,UnitRange{K},Nothing}=nothing,
                                 rngs::Union{Vector{<:Random.AbstractRNG},<:Random.AbstractRNG,Nothing}=nothing,
                                 nudge=nothing, verbose=true, rec=nothing, chunk_rays::Integer=10_000_000,
-                                sampler::Union{Symbol,Nothing}=nothing) where
+                                sampler::Union{Symbol,Nothing}=nothing,
+                                ray_allocation::Union{Symbol,AbstractVector{<:Real}}=:uniform) where
                                 {VPF,VVPF,MT,VT,DIII,DII,P<:Integer,GRID,S<:Integer,K<:Integer}
     
     # A domain built with acceleration = false is geometry-only and has no spatial
@@ -14,6 +15,17 @@ function (rtm::RayTracingDomain2D{VPF,VVPF,MT,VT,DIII,DII,GRID})(rays_tot::P; me
 
     if nthreads > Threads.nthreads()
         @warn "The number of input threads is higher than the available number of the session."
+    end
+
+    # Ray allocation over the emitters: :uniform (the default) gives every emitter the
+    # same number of rays; a vector of positive weights, one per emitter in global
+    # index order, gives rays in proportion to the weights. Only the exchange tracer
+    # takes an allocation; the other tracers allocate rays their own way.
+    if method != :exchange
+        if !(ray_allocation isa Symbol && ray_allocation == :uniform)
+            error("ray_allocation is only available for method = :exchange. " *
+                  "Omit `ray_allocation` for method = :$method.")
+        end
     end
 
     # Sampler: Sobol points wherever a ray consumes a fixed number of random numbers,
@@ -74,7 +86,7 @@ function (rtm::RayTracingDomain2D{VPF,VVPF,MT,VT,DIII,DII,GRID})(rays_tot::P; me
 
     if method == :exchange
         exchangeRayTracing!(rtm, rays_tot, trace_nudge, verbose, rec, seeds, rngs, nthreads;
-                            sampler=sampler, sobol_seed=sobol_seed)
+                            sampler=sampler, sobol_seed=sobol_seed, ray_allocation=ray_allocation)
     elseif method == :direct
         directRayTracing!(rtm, rays_tot, trace_nudge, verbose, seeds, rngs, nthreads)
     elseif method == :pathlength

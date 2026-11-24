@@ -15,5 +15,12 @@ name = "mathlib"
 scope = "leanprover-community"
 rev = "v4.35.0"
 
+# Paper 1: papers/exchange-factor-formulation/formal
 [[lean_lib]]
 name = "GERT"
+srcDir = "exchange-factor-formulation/formal"
+
+# Paper 2: papers/projection-smoothing/formal (not a default target)
+[[lean_lib]]
+name = "Smoothing"
+srcDir = "projection-smoothing/formal"

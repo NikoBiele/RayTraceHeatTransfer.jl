@@ -126,6 +126,7 @@ function pathRayTracing!(rtm::RayTracingDomain2D, rays_total::S, nudge::G, verbo
                        "(≤ $(round(8 * div(segments, n_chunks) / 2^20; digits = 1)) MiB held at once); lost rays: $lost")
 
     rtm.path_store = nothing                      # nothing kept: re-binning needs a new trace
+    rtm.ray_counts = fill(Int(rays_per_emitter), N)   # every emitter cast the same number
     if dm === nothing
         F_bins = Vector{SparseMatrixCSC{Float64,Int}}(undef, n_bins)
         Threads.@threads for k in 1:n_bins
@@ -268,8 +269,10 @@ function exchangeFactors!(rtm::RayTracingDomain2D; verbose::Bool = true)
                        dm === nothing ? "" : " × $(n_angular_bins(dm)) direction bins")
 
     # exchange factors deposited from recorded paths are pathlength input, also on a
-    # mesh that took over the store without tracing itself
+    # mesh that took over the store without tracing itself; the store knows how
+    # many rays every emitter cast
     rtm.trace_method = :pathlength
+    rtm.ray_counts = fill(store.rays_per_emitter, N)
     return _set_F_raw!(rtm, F_bins)
 end
 

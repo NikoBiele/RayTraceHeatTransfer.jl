@@ -111,7 +111,7 @@ end
 
     mesh = RayTracingDomain2D([face], [(Nx, Ny)], verbose = false)
     mesh(N_rays_total; method = :exchange, verbose = false)
-    smooth!(mesh, k_dykstra=500, verbose = false)
+    smooth!(mesh, method = :dykstra, verbose = false)
     solveEquilibrium!(mesh, mesh.F_smooth, verbose = false)
 
     @test abs(mesh.energy_error) < ENERGY_TOLERANCE_grey_ref

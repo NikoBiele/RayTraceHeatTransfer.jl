@@ -53,11 +53,11 @@ plotField(args...; kwargs...) = _notenabled(:plotField)
 plotDomain3D(args...; kwargs...) = _notenabled(:plotDomain3D)
 
 # include code
-include(joinpath(@__DIR__, "Domains", "domains.jl"))
-include(joinpath(@__DIR__, "Meshing", "meshing.jl"))
-include(joinpath(@__DIR__, "RayTracing", "rayTracing.jl"))
-include(joinpath(@__DIR__, "Smoothing", "smooth.jl"))
-include(joinpath(@__DIR__, "HeatTransfer","heatTransfer.jl"))
+include(joinpath(@__DIR__, "Domains", "include_domains.jl"))
+include(joinpath(@__DIR__, "Meshing", "include_meshing.jl"))
+include(joinpath(@__DIR__, "RayTracing", "include_rayTracing.jl"))
+include(joinpath(@__DIR__, "Smoothing", "include_smooth.jl"))
+include(joinpath(@__DIR__, "HeatTransfer","include_heatTransfer.jl"))
 
 # export
 export PolyVolume2D,

@@ -2,7 +2,7 @@
 #
 # Guards three fixes found together:
 #   - get_w no longer floors volume reciprocity weights at 1e-6; zero-weight
-#     elements are excluded from the smoothing projection (DkAP_active)
+#     elements are excluded from the smoothing (smooth_positive_weights)
 #   - get_b returns zero albedo for β = 0 instead of 0/0
 #   - the tracer handles β = 0 (infinite free path)
 #

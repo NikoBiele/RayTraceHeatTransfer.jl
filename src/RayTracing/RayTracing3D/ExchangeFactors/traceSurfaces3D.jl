@@ -136,6 +136,7 @@ function traceSurfaces3D(domain::RayTracingDomain3D_surfaces{G,P}, rays_tot::Int
     GC.gc()
 
     domain.F_raw = row_normalize!(F_raw, rays_per_emitter, verbose)
+    domain.ray_counts = fill(Int(rays_per_emitter), num_emitters)   # uniform allocation
     return domain
 end
 

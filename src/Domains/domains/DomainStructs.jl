@@ -243,8 +243,13 @@ mutable struct RayTracingDomain2D{VPF,VVPF,MT,VT,DIII,DII,GRID}
     energy_error::Union{Nothing, G, Vector{G}} where {G}
 
     # tracer of the last trace (:none before any trace, else :exchange, :direct or
-    # :pathlength); smoothing sends pathlength input to alternating projections
+    # :pathlength)
     trace_method::Symbol
+
+    # rays cast from each emitter in the last :exchange or :pathlength trace, in
+    # global element order (walls first, then gas cells); empty before any such
+    # trace. The maximum-likelihood smoother weights each row by its count.
+    ray_counts::Vector{Int}
 end
 
 mutable struct PolyFace3D{G}
@@ -373,6 +378,11 @@ mutable struct RayTracingDomain3D_surfaces{G,P<:Integer} <: SurfaceDomain3D{G,P}
     J::Union{Nothing, Vector{G}, Vector{Vector{G}}}   # solution of the last solve: J[i] (grey) or J[k][i] (spectral), power [W] leaving each subface
     uniform_epsilon::Bool
     surfaces_only::Bool             # always true; kept for compatibility
+
+    # rays cast from each subface in the last trace, in global element order;
+    # empty before any trace. The maximum-likelihood smoother weights each row
+    # by its count.
+    ray_counts::Vector{Int}
 end
 
 struct DomainPlot3D{P,S,D,F}
