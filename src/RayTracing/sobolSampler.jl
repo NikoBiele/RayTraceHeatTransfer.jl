@@ -7,11 +7,23 @@ mutable struct SobolEmitterRNG <: Random.AbstractRNG
     n::Int                     # rays started so far
 end
 
-function SobolEmitterRNG(d::Integer, seed::Integer, bin::Integer, emitter::Integer)
+# Sobol source of one emitter. `start` is the number of rays the emitter has already
+# traced with this seed: the source continues at Sobol index `start`, so rays added to an
+# existing trace are the points a single longer trace would have used.
+function SobolEmitterRNG(d::Integer, seed::Integer, bin::Integer, emitter::Integer,
+                         start::Integer = 0)
     d >= 1 || error("SobolEmitterRNG: the number of coordinates per ray must be ≥ 1, got $d")
+    start >= 0 || error("SobolEmitterRNG: the start index must be ≥ 0, got $start")
     shift = [_sobolShift(seed, bin, emitter, j) for j in 1:d]   # one mask per coordinate
+    seq = SobolSeq(Int(d))
+    point = zeros(Float64, d)
+    # index 0 is the zero point and is not drawn from the sequence, so after `start` rays
+    # the sequence has advanced start - 1 times
+    for _ in 1:(start - 1)
+        Sobol.next!(seq, point)
+    end
     # j starts at d ("all coordinates used"), so drawing before nextRay! is an error
-    return SobolEmitterRNG(SobolSeq(Int(d)), zeros(Float64, d), shift, Int(d), Int(d), 0)
+    return SobolEmitterRNG(seq, point, shift, Int(d), Int(d), Int(start))
 end
 
 function nextRay!(q::SobolEmitterRNG)
@@ -46,16 +58,28 @@ function sobolDims2D(is_surface::Bool, n_vertices::Integer, samples_depth::Bool)
     return d_emit + (samples_depth ? 1 : 0)               # one more for the absorption depth
 end
 
+# One Sobol source per emitter. `starts` holds, by global emitter index, the rays each
+# emitter has already traced with this seed.
 function sobolEmitterRNGs2D(rtm, all_emitters, num_surfaces::Integer, samples_depth::Bool,
-                            seed::Integer, bin::Integer)
+                            seed::Integer, bin::Integer, starts::AbstractVector{<:Integer})
+    length(starts) == length(all_emitters) ||
+        error("got $(length(starts)) start indices for $(length(all_emitters)) emitters")
     ray_rngs = Vector{SobolEmitterRNG}(undef, length(all_emitters))
     for (e, (emitter_key, global_idx)) in enumerate(all_emitters)
         is_surface = global_idx <= num_surfaces                                        # walls come first
         n_vertices = length(rtm.fine_mesh[emitter_key[1]][emitter_key[2]].vertices)    # 3 or 4
         d = sobolDims2D(is_surface, n_vertices, samples_depth)                         # numbers per ray
-        ray_rngs[e] = SobolEmitterRNG(d, seed, bin, global_idx)                        # shift unique to this emitter
+        # shift unique to this emitter
+        ray_rngs[e] = SobolEmitterRNG(d, seed, bin, global_idx, starts[global_idx])
     end
     return ray_rngs
+end
+
+# One Sobol source per emitter, every emitter starting at Sobol index 0.
+function sobolEmitterRNGs2D(rtm, all_emitters, num_surfaces::Integer, samples_depth::Bool,
+                            seed::Integer, bin::Integer)
+    return sobolEmitterRNGs2D(rtm, all_emitters, num_surfaces, samples_depth, seed, bin,
+                              zeros(Int, length(all_emitters)))
 end
 
 # SplitMix64 finaliser: a stateless, well-mixing 64-bit hash

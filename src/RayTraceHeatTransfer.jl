@@ -58,6 +58,7 @@ include(joinpath(@__DIR__, "Meshing", "include_meshing.jl"))
 include(joinpath(@__DIR__, "RayTracing", "include_rayTracing.jl"))
 include(joinpath(@__DIR__, "Smoothing", "include_smooth.jl"))
 include(joinpath(@__DIR__, "HeatTransfer","include_heatTransfer.jl"))
+include(joinpath(@__DIR__, "AdaptiveTracing", "include_adaptiveTracing.jl"))
 
 # export
 export PolyVolume2D,
@@ -73,6 +74,8 @@ export PolyVolume2D,
        RayRecorder,
        collect_rays,
        smooth!,
+       trace_to_tolerance!,
+       get_w,
        RayTracingDomain3D_surfaces,
        elementFaces,
        elementParents,

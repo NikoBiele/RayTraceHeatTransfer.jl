@@ -4,7 +4,8 @@ function (rtm::RayTracingDomain2D{VPF,VVPF,MT,VT,DIII,DII,GRID})(rays_tot::P; me
                                 rngs::Union{Vector{<:Random.AbstractRNG},<:Random.AbstractRNG,Nothing}=nothing,
                                 nudge=nothing, verbose=true, rec=nothing, chunk_rays::Integer=10_000_000,
                                 sampler::Union{Symbol,Nothing}=nothing,
-                                ray_allocation::Union{Symbol,AbstractVector{<:Real}}=:uniform) where
+                                ray_allocation::Union{Symbol,AbstractVector{<:Real}}=:uniform,
+                                append::Bool=false) where
                                 {VPF,VVPF,MT,VT,DIII,DII,P<:Integer,GRID,S<:Integer,K<:Integer}
     
     # A domain built with acceleration = false is geometry-only and has no spatial
@@ -26,6 +27,14 @@ function (rtm::RayTracingDomain2D{VPF,VVPF,MT,VT,DIII,DII,GRID})(rays_tot::P; me
             error("ray_allocation is only available for method = :exchange. " *
                   "Omit `ray_allocation` for method = :$method.")
         end
+    end
+
+    # append = true adds the rays to the :exchange trace already in the domain instead of
+    # replacing it: the exchange factors become the average of the old and the new ones
+    # weighted by the rays of every emitter, and the ray counts add.
+    if append && method != :exchange
+        error("append = true is only available for method = :exchange. " *
+              "Omit `append` for method = :$method.")
     end
 
     # Sampler: Sobol points wherever a ray consumes a fixed number of random numbers,
@@ -54,6 +63,15 @@ function (rtm::RayTracingDomain2D{VPF,VVPF,MT,VT,DIII,DII,GRID})(rays_tot::P; me
             sobol_seed = Int(seeds)
         end
         seeds = nothing      # the per-thread seeds below are unused by the Sobol sampler
+    end
+
+    # Appended Sobol rays continue the sequences of the earlier trace. Appended
+    # pseudorandom rays must come from other streams than the earlier ones, or the same
+    # rays are traced again, so the default seeds are not accepted.
+    if append && sampler == :random && seeds === nothing && rngs === nothing
+        error("append = true with sampler = :random needs `seeds` or `rngs` that differ " *
+              "from those of the earlier trace; with the defaults the same rays would " *
+              "be traced again.")
     end
 
     if seeds === nothing
@@ -86,7 +104,8 @@ function (rtm::RayTracingDomain2D{VPF,VVPF,MT,VT,DIII,DII,GRID})(rays_tot::P; me
 
     if method == :exchange
         exchangeRayTracing!(rtm, rays_tot, trace_nudge, verbose, rec, seeds, rngs, nthreads;
-                            sampler=sampler, sobol_seed=sobol_seed, ray_allocation=ray_allocation)
+                            sampler=sampler, sobol_seed=sobol_seed,
+                            ray_allocation=ray_allocation, append=append)
     elseif method == :direct
         directRayTracing!(rtm, rays_tot, trace_nudge, verbose, seeds, rngs, nthreads)
     elseif method == :pathlength

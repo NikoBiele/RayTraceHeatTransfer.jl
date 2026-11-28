@@ -4,12 +4,26 @@ function parallelRayTracing(rtm::RayTracingDomain2D, rays_total::S,
                                         nthreads::K;
                                         rec=nothing, sampler::Symbol=:random,
                                         sobol_seed::Integer=1,
-                                        ray_allocation::Union{Symbol,AbstractVector{<:Real}}=:uniform
+                                        ray_allocation::Union{Symbol,AbstractVector{<:Real}}=:uniform,
+                                        ray_starts=nothing
                                         ) where {S<:Integer, P<:Integer, K<:Integer, G}
 
     surface_mapping, volume_mapping, num_surfaces, num_volumes = createIndexMapping(rtm, rays_total)
     num_emitters = num_surfaces + num_volumes
     ray_counts = emitter_ray_counts(rays_total, num_emitters, ray_allocation)
+
+    # ray_starts: the rays every emitter has already traced with this seed, a vector of
+    # integers in global emitter order. The Sobol sequences continue from there, so that
+    # rays appended to an existing trace are the points a single longer trace would have
+    # used. With ray_starts = nothing every emitter starts at zero. The pseudorandom
+    # sampler does not use them.
+    if ray_starts === nothing
+        starts = zeros(Int, num_emitters)
+    else
+        length(ray_starts) == num_emitters ||
+            error("ray_starts has $(length(ray_starts)) entries for $num_emitters emitters")
+        starts = collect(Int, ray_starts)
+    end
 
     # record the counts for the maximum-likelihood smoother, matching the rows of
     # F_raw: a surfaces-only domain keeps only its wall rows
@@ -37,7 +51,7 @@ function parallelRayTracing(rtm::RayTracingDomain2D, rays_total::S,
                 rtm, ray_counts, nudge, bin,
                 surface_mapping, volume_mapping, num_surfaces,
                 num_volumes, num_emitters, verbose, rec, seeds, rngs, nthreads;
-                sampler, sobol_seed
+                sampler, sobol_seed, ray_starts = starts
             )
             F_raw_vector[bin] = F_raw_bin
         end
@@ -50,7 +64,7 @@ function parallelRayTracing(rtm::RayTracingDomain2D, rays_total::S,
                 rtm, ray_counts, nudge, representative_bin,
                 surface_mapping, volume_mapping, num_surfaces,
                 num_volumes, num_emitters, verbose, rec, seeds, rngs, nthreads;
-                sampler, sobol_seed
+                sampler, sobol_seed, ray_starts = starts
             )
             for j in idx_group
                 F_raw_vector[j] = F_raw_bin
@@ -71,7 +85,7 @@ function parallelRayTracing(rtm::RayTracingDomain2D, rays_total::S,
             rtm, ray_counts, nudge, 1,  # Use bin 1 (doesn't matter for uniform)
             surface_mapping, volume_mapping, num_surfaces,
             num_volumes, num_emitters, verbose, rec, seeds, rngs, nthreads;
-            sampler, sobol_seed
+            sampler, sobol_seed, ray_starts = starts
         )
         
         if rtm.surfaces_only
@@ -88,7 +102,9 @@ function computeExchangeFactorsBin(rtm::RayTracingDomain2D, ray_counts::Vector{I
                                  num_volumes, num_emitters, verbose, rec,
                                  seeds::Union{UnitRange{K},Vector{K}}, rngs::Vector{<:AbstractRNG},
                                  nthreads::P; sampler::Symbol = :random,
-                                 sobol_seed::Integer = 1) where {P<:Integer, K<:Integer, G}
+                                 sobol_seed::Integer = 1,
+                                 ray_starts::Vector{Int} = zeros(Int, num_emitters)
+                                 ) where {P<:Integer, K<:Integer, G}
 
     # Combined, globally-sorted emitter list
     all_emitters = Vector{Tuple{Any, Int}}()
@@ -116,7 +132,12 @@ function computeExchangeFactorsBin(rtm::RayTracingDomain2D, ray_counts::Vector{I
 
     # random numbers: one Sobol source per emitter (:sobol) or one stream per thread (:random).
     per_emitter = sampler == :sobol
-    ray_rngs = per_emitter ? sobolEmitterRNGs2D(rtm, all_emitters, num_surfaces, true, sobol_seed, spectral_bin) : rngs
+    if per_emitter
+        ray_rngs = sobolEmitterRNGs2D(rtm, all_emitters, num_surfaces, true, sobol_seed,
+                                      spectral_bin, ray_starts)
+    else
+        ray_rngs = rngs
+    end
 
     @threads for tid in 1:nthreads
         Il, Jl, Vl = Is[tid], Js[tid], Vs[tid]

@@ -202,6 +202,61 @@ end
         @test all(norm(F[k] - F_path[k]) / norm(F_path[k]) < 3e-2 for k in 1:2)       # agrees with :pathlength
     end
 
+    @testset "append: rays added to an existing :exchange trace" begin
+        println("  append = true: Sobol sequences continue, counts and factors merge")
+        N = 32                                                      # emitters of the cavity
+        # Sobol: 1024 rays and 3072 appended are the rays of one trace of 4096
+        once = build_cavity()
+        once(N * 4096; verbose = false)
+        twice = build_cavity()
+        twice(N * 1024; verbose = false)
+        twice(N * 3072; append = true, verbose = false)
+        @test twice.ray_counts == once.ray_counts
+        @test maxdiff(twice.F_raw, once.F_raw) < 1e-12
+
+        # uneven appended rays against one trace with the same counts
+        weights = [1.0 + (i % 5) for i in 1:N]
+        uneven = build_cavity()
+        uneven(N * 1024; verbose = false)
+        uneven(N * 3072; ray_allocation = weights, append = true, verbose = false)
+        direct = build_cavity()
+        direct(sum(uneven.ray_counts); ray_allocation = uneven.ray_counts, verbose = false)
+        @test direct.ray_counts == uneven.ray_counts
+        @test maxdiff(direct.F_raw, uneven.F_raw) < 1e-12
+
+        # one matrix per spectral bin: 36 emitters in the two-zone domain
+        once_bins = build_two_zone()
+        once_bins(36 * 4000; verbose = false)
+        twice_bins = build_two_zone()
+        twice_bins(36 * 1000; verbose = false)
+        twice_bins(36 * 3000; append = true, verbose = false)
+        @test twice_bins.ray_counts == once_bins.ray_counts
+        @test all(maxdiff(twice_bins.F_raw[k], once_bins.F_raw[k]) < 1e-12 for k in 1:2)
+
+        # pseudorandom rays: the default seeds would repeat the earlier rays
+        random = build_cavity()
+        random(N * 1024; sampler = :random, seeds = 1, verbose = false)
+        @test_throws "needs `seeds` or `rngs`" random(N * 1024; sampler = :random,
+                                                      append = true, verbose = false)
+        random(N * 1024; sampler = :random, seeds = 2, append = true, verbose = false)
+        @test all(==(2048), random.ray_counts)
+        @test maximum(abs.(sum(random.F_raw, dims = 2) .- 1)) < 1e-12
+
+        # refused: no earlier trace, another tracer, raw factors discarded
+        untraced = build_cavity()
+        @test_throws "existing :exchange trace" untraced(N * 64; append = true,
+                                                         verbose = false)
+        @test_throws "only available for method = :exchange" twice(N * 64;
+                                                                   method = :pathlength,
+                                                                   append = true,
+                                                                   verbose = false)
+        discarded = build_cavity()
+        discarded(N * 1024; verbose = false)
+        smooth!(discarded; keep_F_raw = false, verbose = false)
+        @test_throws "no longer in the domain" discarded(N * 64; append = true,
+                                                         verbose = false)
+    end
+
     @testset "no slowdown from the sampler" begin
         for method in (:exchange, :pathlength)
             t_s = best_time(method, :sobol)                         # Sobol default
