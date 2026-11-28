@@ -39,10 +39,12 @@ Every problem follows the same four steps:
    3D surface enclosures) or analytical view factors (3D convex surface
    enclosures), producing exchange factor matrix `F_raw`.
 3. **Smooth** — for ray-traced exchange factors, `smooth!(domain)` enforces
-   reciprocity and energy conservation on `F_raw`, choosing per bin between
-   alternating projections and Dykstra's projection, and returns `F_smooth`
-   with convergence diagnostics. Analytical view factors are already reciprocal
-   to round-off and skip this step.
+   reciprocity and energy conservation on `F_raw`. The default method is the
+   maximum-likelihood estimate for the traced ray counts; alternating
+   projections, Sinkhorn-Knopp scaling and Dykstra's projection can be chosen
+   with `method`. The result is stored as `F_smooth`, and the convergence
+   diagnostics are returned. Analytical view factors are already reciprocal to
+   round-off and skip this step.
 4. **Solve** — `solveEquilibrium!(domain, domain.F_smooth)`, or
    `domain.F_raw` for analytical view factors, yields the steady state.
 
