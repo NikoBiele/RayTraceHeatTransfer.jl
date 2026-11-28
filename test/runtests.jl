@@ -114,6 +114,10 @@ using Test
         include("test_precision.jl")
     end
 
+    @testset "Adaptive tracing" begin
+        include("test_adaptive_tracing.jl")
+    end
+
     println("\n" * "="^80)
     println("TEST SUITE COMPLETE")
     println("="^80)
