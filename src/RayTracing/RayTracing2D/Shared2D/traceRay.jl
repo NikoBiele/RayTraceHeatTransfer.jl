@@ -147,45 +147,45 @@ end
 
 function traceRayPath!(seg_cell::Vector{Int32}, seg_len::Vector{Float32},
                        hmesh::RayTracingDomain2D, p_emit::Point2{G}, dir_emit::Point2{G},
-                       nudge, coarse0::P,
-                       volume_mapping::Dict{Tuple{P,P},P}, num_surfaces::P) where {G, P<:Integer}
+                       nudge, coarse0::P, num_surfaces::P) where {G, P<:Integer}
     grids  = hmesh.fine_grids_opt::Vector{UniformGrid{G}}
     bboxes = hmesh.fine_bboxes_opt::Vector{Vector{BoundingBox2D{G}}}
     cgrid  = hmesh.coarse_grid_opt::UniformGrid{G}
     cbbox  = hmesh.coarse_bboxes_opt::Vector{BoundingBox2D{G}}
     coarse_mesh = hmesh.coarse_mesh
     all_fine    = hmesh.fine_mesh
+    neighbours  = hmesh.neighbours::CellNeighbours{G}
+    cells  = neighbours.cells
+    offset = neighbours.offset
 
     point = p_emit
     direction = dir_emit
-    ci::P = coarse0
-    fine_mesh = all_fine[ci]
-    f0 = findFace2D(fine_mesh, point, grids[ci], bboxes[ci])
+    f0 = findFace2D(all_fine[coarse0], point, grids[coarse0], bboxes[coarse0])
     f0 === 0 && return 0
-    fi::P = f0
+    c::Int = offset[coarse0] + f0          # the current cell, by its volume number
 
     @inbounds for _ in 1:100_000
-        fine_face = fine_mesh[fi]
-        u_real, u_index = distToSurface2D(point, direction, fine_face)
-        push!(seg_cell, Int32(num_surfaces + volume_mapping[(ci, fi)]))
+        cell = cells[c]
+        u_real, u_index = distToSurface2D(point, direction, cell)
+        push!(seg_cell, Int32(num_surfaces + c))
         push!(seg_len, Float32(u_real))
 
-        if fine_face.solidWalls[u_index]
+        if cell.solidWalls[u_index]
             @fastmath point = point + (u_real - nudge) * direction
-            return (ci, fi, u_index, point)
+            return (P(neighbours.region[c]), P(neighbours.index[c]), u_index, point)
         end
 
         @fastmath point = point + (u_real + nudge) * direction
-        nf = findFace2D(fine_mesh, point, grids[ci], bboxes[ci])
-        if nf === 0
-            nc = findFace2D(coarse_mesh, point, cgrid, cbbox)
-            nc === 0 && return 0
-            ci = nc
-            fine_mesh = all_fine[ci]
-            nf = findFace2D(fine_mesh, point, grids[ci], bboxes[ci])
-            nf === 0 && return 0
+        next = nextCell(neighbours, c, u_index, point)
+        if next == 0
+            # not among the neighbours of that edge: search the whole domain
+            region = findFace2D(coarse_mesh, point, cgrid, cbbox)
+            region === 0 && return 0
+            f = findFace2D(all_fine[region], point, grids[region], bboxes[region])
+            f === 0 && return 0
+            next = offset[region] + f
         end
-        fi = nf
+        c = next
     end
     return 0
 end

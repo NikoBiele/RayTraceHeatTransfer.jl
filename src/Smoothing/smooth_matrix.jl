@@ -131,7 +131,7 @@ function smooth_matrix(rtm::Union{RayTracingDomain2D,SurfaceDomain3D},
         nz = nnz(F_raw)
         verbose && println("    nonzeros: ", nz, ", per row: ", round(nz / N; sigdigits=6),
                            ", density: ", round(nz / N^2; sigdigits=6))
-        if method == :dykstra || nz / N^2 > 0.25
+        if method == :dykstra || nz / N^2 > DENSE_FILL_LIMIT
             F_raw = Matrix(F_raw)
         end
     end

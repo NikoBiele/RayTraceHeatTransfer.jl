@@ -1,4 +1,6 @@
 using RayTraceHeatTransfer
+# internal since the domain constructor from tables; the tests still build regions
+using RayTraceHeatTransfer: PolyVolume2D
 using Test
 
 @testset "RayTraceHeatTransfer.jl" begin
@@ -40,6 +42,18 @@ using Test
 
     @testset "Shared F grey vs spectral" begin
         include("test_shared_F_grey_vs_spectral.jl")
+    end
+
+    @testset "Single-division regions" begin
+        include("test_single_division.jl")
+    end
+
+    @testset "Domains from tables" begin
+        include("test_table_domain.jl")
+    end
+
+    @testset "New inputs on existing domain" begin
+        include("test_set_conditions.jl")
     end
 
     @testset "Selective emissivity decoupling" begin

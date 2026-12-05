@@ -97,6 +97,9 @@ function buildSpatialAcceleration!(domain::RayTracingDomain2D)
     built = map(buildOptimizedSpatialStructure, domain.fine_mesh)
     domain.fine_grids_opt  = first.(built)     # Vector{UniformGrid{G}}
     domain.fine_bboxes_opt = last.(built)      # Vector{Vector{BoundingBox2D{G}}}
+
+    # neighbour candidates of every cell edge, for stepping rays from cell to cell
+    domain.neighbours = buildCellNeighbours(domain)
     
     return domain
 end

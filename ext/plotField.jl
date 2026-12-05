@@ -1,108 +1,100 @@
-# multiple dispatch based on domain type
+# 2D field plot: the cells as polygons coloured by a field of the medium, and
+# optionally the walls as line segments coloured by the same field of the walls
 
-# 2d plotField
-function RayTraceHeatTransfer.plotField(domain::RayTracingDomain2D; field::Symbol=:T,
-                            include_walls::Bool=false, transparent_interfaces::Bool=false, 
-                            minmax::Union{Nothing, Tuple{Float64, Float64}}=nothing,
-                            xlims::Union{Nothing, Tuple{Float64, Float64}}=nothing,
-                            ylims::Union{Nothing, Tuple{Float64, Float64}}=nothing,
-                            title::Union{Nothing, String}=nothing)
-    
-    # Function to create a shape for plotting
-    function shape(vertices)
-        Plots.Shape([vert[1] for vert in vertices], [vert[2] for vert in vertices])
-    end
+# the value of a field of one element; a spectral field is summed over its bins
+_field_total(value::Number) = value
+_field_total(value::AbstractVector) = sum(value)
 
-    # Function to get the field value
-    function get_field_value(face, field, is_wall=false, index=nothing)
-        gas_field = Symbol(string(field) * "_g")
-        wall_field = Symbol(string(field) * "_w")
-        if is_wall
-            return index !== nothing ? getfield(face, wall_field)[index] : NaN
-        else
-            return getfield(face, gas_field)
-        end
-    end
+"""
+    plotField(ax, domain::RayTracingDomain2D; field = :T, cmap = :thermal,
+              colorrange = nothing, include_walls = false, outlines = true,
+              strokecolor = :black, strokewidth = 0.5, wallwidth = 4)
 
-    # Collect all field values to determine color range
-    all_values = Vector()
-    for i in 1:length(domain.coarse_mesh)
-        for subvolume in domain.fine_mesh[i] # superface.subvolumes
-            push!(all_values, get_field_value(subvolume, field))
-            if include_walls
-                append!(all_values, filter(!isnan, [get_field_value(subvolume, field, true, i) for i in 1:length(subvolume.solidWalls) if subvolume.solidWalls[i]]))
-            end
-        end
-    end
-    vmin, vmax = extrema(all_values)
+Draw a field of a 2D domain into the axis `ax`, every cell coloured by its value.
 
-    # Initialize the plot
-    p = Plots.plot(legend=false)
+# Keyword arguments
+- `field`: the field to draw, without its ending: `:T` draws `T_g` in the cells
+  and `T_w` on the walls. Other fields are `:q`, `:j`, `:e`, `:g`, `:r`, `:g_a`
+  and `:i`. A spectral field is summed over its bins.
+- `cmap`: the colormap.
+- `colorrange`: the two values at the ends of the colormap. Without it the range
+  covers every value that is drawn.
+- `include_walls`: also draw the walls, as line segments coloured by their values.
+- `outlines`: draw the outline of every cell.
+- `strokecolor`, `strokewidth`: colour and width of the cell outlines.
+- `wallwidth`: width of the wall segments. They are drawn on a casing in
+  `strokecolor`, so that a wall stands out from the cells beside it.
 
-    # Plot volumes (gas properties)
-    for i in 1:length(domain.coarse_mesh)
-        for subvolume in domain.fine_mesh[i] # face.subvolumes
-            color_value = get_field_value(subvolume, field)
-            line_color = transparent_interfaces ? :transparent : :black
-            Plots.plot!(shape(subvolume.vertices), fill_z=color_value, colorbar=false, linecolor=line_color)
-        end
-    end
+Returns the plot of the cells, so a colorbar is `Colorbar(fig[1, 2], plt)`. The
+walls share its colormap and range.
 
-    # Plot surfaces (wall properties) if included
+# Example
+    fig = Figure()
+    ax = Axis(fig[1, 1]; aspect = DataAspect(), xlabel = "x [m]", ylabel = "y [m]")
+    plt = plotField(ax, domain; field = :T, include_walls = true)
+    Colorbar(fig[1, 2], plt; label = "T [K]")
+    fig
+"""
+function RayTraceHeatTransfer.plotField(ax, domain::RayTracingDomain2D;
+                                        field::Symbol = :T, cmap = :thermal,
+                                        colorrange = nothing,
+                                        include_walls::Bool = false,
+                                        outlines::Bool = true, strokecolor = :black,
+                                        strokewidth = 0.5, wallwidth = 4)
+    cell_field = Symbol(field, :_g)
+    wall_field = Symbol(field, :_w)
+
+    # ---- the cells, in the order of the volume numbers ---------------------------
+    polygons = [Polygon([Point2f(v[1], v[2]) for v in element.vertices])
+                for region in domain.fine_mesh for element in region]
+    values = [Float64(_field_total(getfield(element, cell_field)))
+              for region in domain.fine_mesh for element in region]
+
+    # ---- the walls: two points and two equal values per segment ------------------
+    segments = Point2f[]
+    wall_values = Float64[]
     if include_walls
-        for i in 1:length(domain.coarse_mesh)
-            for subvolume in domain.fine_mesh[i] #face.subvolume
-                for (i, is_solid) in enumerate(subvolume.solidWalls)
-                    if is_solid
-                        v1 = subvolume.vertices[i]
-                        v2 = subvolume.vertices[mod1(i+1, length(subvolume.vertices))]
-                        midpoint = (v1 + v2) / 2
-                        normal = subvolume.inwardNormals[i]
-                        
-                        # Create a small rectangle for the wall
-                        wall_width = 0.1 * norm(v2 - v1)
-                        p1 = midpoint - normal * wall_width / 2
-                        p2 = midpoint + normal * wall_width / 2
-                        p3 = p2 + (v2 - v1) / 2
-                        p4 = p1 + (v2 - v1) / 2
-                        
-                        color_value = get_field_value(subvolume, field, true, i)
-                        Plots.plot!(p, shape([p1, p2, p3, p4]), fill_z=color_value, colorbar=false)
-                    end
+        for region in domain.fine_mesh, element in region
+            n = length(element.vertices)
+            for k in 1:n
+                if element.solidWalls[k]
+                    a = element.vertices[k]
+                    b = element.vertices[mod1(k + 1, n)]
+                    value = Float64(_field_total(getfield(element, wall_field)[k]))
+                    push!(segments, Point2f(a[1], a[2]), Point2f(b[1], b[2]))
+                    push!(wall_values, value, value)
                 end
             end
         end
     end
 
-    # Add colorbar
-    if minmax !== nothing
-        vmin, vmax = minmax
-    end
-    Plots.plot!(p, colorbar=true, clims=(vmin, vmax), color=:thermal, dpi=1000)
-
-    Plots.plot!(p, xlabel="Position (m)", 
-                    ylabel="Position (m)",
-                    guidefontsize=14,
-                    tickfontsize=14,
-                    colorbar_titlefontsize=14,
-                    colorbar_tickfontsize=14,
-                    right_margin=15Plots.mm,
-                    xtickfont=font(14, "Computer Modern"),
-      ytickfont=font(14, "Computer Modern"),
-      colorbar_tickfont=font(14, "Computer Modern"),
-      colorbar_title_margin=10)
-
-    if xlims !== nothing
-        Plots.xlims!(p, xlims)
-    end
-    if ylims !== nothing
-        Plots.ylims!(p, ylims)
-    end
-    if title !== nothing
-        Plots.title!(p, title)
+    # ---- one colour range for cells and walls ------------------------------------
+    if colorrange === nothing
+        low, high = extrema(values)
+        if !isempty(wall_values)
+            low = min(low, minimum(wall_values))
+            high = max(high, maximum(wall_values))
+        end
+        limits = (low, high)
     else
-        Plots.title!(p,"Distribution of $field")
+        limits = colorrange
     end
 
-    return p
+    if outlines
+        outline_width = strokewidth
+    else
+        outline_width = 0
+    end
+    cells = Makie.poly!(ax, polygons; color = values, colormap = cmap,
+                        colorrange = limits, strokecolor = strokecolor,
+                        strokewidth = outline_width)
+    if !isempty(segments)
+        # a casing under the coloured segments, so that a wall stands out from the
+        # cells beside it even where their values are close
+        Makie.linesegments!(ax, segments; color = strokecolor,
+                            linewidth = wallwidth + 2)
+        Makie.linesegments!(ax, segments; color = wall_values, colormap = cmap,
+                            colorrange = limits, linewidth = wallwidth)
+    end
+    return cells
 end

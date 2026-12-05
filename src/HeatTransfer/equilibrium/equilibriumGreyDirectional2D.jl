@@ -218,5 +218,9 @@ function equilibriumGreyDirectional2D!(rtm::RayTracingDomain2D, F::AbstractMatri
         show(stdout, MIME"text/plain"(), rtm)
         println()
     end
-    return nothing
+    # a linear problem: one GMRES solve, with no outer iteration and no temperature sweeps
+    return (; solver = :grey_directional, converged = wkr.stats.solved, iterations = 1,
+            convergence_error = 0.0, max_dT = 0.0,
+            linear_iterations = wkr.stats.niter, newton_steps = 0,
+            jacobian_builds = 0)
 end

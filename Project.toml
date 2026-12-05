@@ -1,6 +1,6 @@
 name = "RayTraceHeatTransfer"
 uuid = "7cf1493d-886e-405c-b582-53b49fa147b6"
-version = "0.27.0"
+version = "0.28.0"
 authors = ["Nikolaj Maack Bielefeld"]
 
 [deps]
@@ -17,18 +17,15 @@ StatsBase = "2913bbd2-ae8a-5f71-8c99-4fb6c76f3a91"
 
 [weakdeps]
 Makie = "ee78f7c6-11fb-53f2-987a-cfe4a2b5a57a"
-Plots = "91a5bcdd-55d7-5caf-9e0b-520d859cae80"
 
 [extensions]
 RayTraceHeatTransferMakieExt = "Makie"
-RayTraceHeatTransferPlotsExt = "Plots"
 
 [compat]
 ConvolutionInterpolations = "2"
 GeometryBasics = "0.1 - 0.5"
 Krylov = "0.9 - 0.10"
 Makie = "0.15 - 0.24"
-Plots = "1"
 ProgressMeter = "1"
 Random = "1"
 Sobol = "1"

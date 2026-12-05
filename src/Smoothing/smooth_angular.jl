@@ -115,7 +115,7 @@ function smooth_angular!(rtm::RayTracingDomain2D; method::Symbol = :ml,
         G_all[k] = Gs
         Fk = reduce(+, Gs)
         # same rule as smooth_matrix: dense above a quarter filled
-        if nnz(Fk) / length(Fk) > 0.25
+        if nnz(Fk) / length(Fk) > DENSE_FILL_LIMIT
             F_all[k] = Matrix(Fk)
         else
             F_all[k] = Fk

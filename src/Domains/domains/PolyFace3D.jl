@@ -1,7 +1,6 @@
-# Updated constructor with spectral support
-function PolyFace3D(vertices::Vector{Point3{G}}, solidFace::Bool, inwardNormal::Point3{G},
-                epsilon::Union{G, Vector{G}}, q_in_w::G, T_in_w::G;
-                n_spectral_bins::Int=1) where {G}
+# Constructor from the geometry, the emissivity and the boundary condition of a surface
+function PolyFace3D(vertices::Vector{Point3{G}}, inwardNormal::Point3{G},
+                epsilon::Union{G, Vector{G}}, q_in_w::G, T_in_w::G) where {G}
     
     midPoint = sum(vertices)/length(vertices)
     
@@ -39,7 +38,7 @@ function PolyFace3D(vertices::Vector{Point3{G}}, solidFace::Bool, inwardNormal::
         T_w = nothing
     end
     
-    return PolyFace3D(vertices, solidFace, midPoint, inwardNormal, area, nothing, epsilon, 
+    return PolyFace3D(vertices, midPoint, inwardNormal, area, nothing, epsilon, 
                   j_w, g_a_w, e_w, r_w, g_w, i_w,
                   q_in_w, q_w, T_in_w, T_w)
 end

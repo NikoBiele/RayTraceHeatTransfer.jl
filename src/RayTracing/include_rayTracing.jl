@@ -14,6 +14,7 @@ include(joinpath(@__DIR__, "RayTracing2D", "DirectTracing2D", "updateHeatSource.
 include(joinpath(@__DIR__, "RayTracing2D", "ExchangeFactors2D", "exchangeRayTracing.jl"))
 include(joinpath(@__DIR__, "RayTracing2D", "ExchangeFactors2D", "parallelRayTracing.jl"))
 include(joinpath(@__DIR__, "RayTracing2D", "ExchangeFactors2D", "pathRayTracing.jl"))
+include(joinpath(@__DIR__, "RayTracing2D", "ExchangeFactors2D", "pathRowDeposit.jl"))
 
 # shared functions
 include(joinpath(@__DIR__, "RayTracing2D", "Shared2D", "traceRay.jl"))

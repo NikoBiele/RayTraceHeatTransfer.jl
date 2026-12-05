@@ -128,12 +128,18 @@ function equilibriumSurfacesGrey3D!(domain::D, F::AbstractMatrix;
 
     # Step 7: Solve linear system
     verbose && println("Solving linear system...")
+    solver = :grey_direct                       # which linear solver ran
+    converged = true                            # a direct solve has nothing to converge
+    gmres_iterations = 0                        # GMRES iterations, summed over restarts
     if F isa SparseMatrixCSC
         rtol = 1e-12 * eps(P) / eps(Float64)    # 1e-12 in Float64, scaled to the working precision
         op  = SurfaceSystemOp(F, coeff, n)
         wkr = GmresWorkspace(op, h; memory = 50)  # GMRES(50): hard cap on the Krylov subspace
         gmres!(wkr, op, h; restart = true, rtol = rtol)
         j = wkr.x          # solution; wkr.stats for residual history / iters
+        solver = :grey_gmres
+        converged = wkr.stats.solved
+        gmres_iterations = wkr.stats.niter
         wkr.stats.solved || @warn "Grey GMRES did not reach rtol = $rtol" wkr.stats.niter
         verbose && println("Grey GMRES iterations: ", wkr.stats.niter)     # total inner iterations, summed over all restarts
         verbose && println("Grey GMRES converged:  ", wkr.stats.solved)    # true if the tolerance was reached before the iteration limit
@@ -198,5 +204,9 @@ function equilibriumSurfacesGrey3D!(domain::D, F::AbstractMatrix;
         show(stdout, MIME"text/plain"(), domain)
         println()
     end
-    return nothing
+    # a linear problem: one solve, with no outer iteration and no temperature sweeps
+    return (; solver = solver, converged = converged, iterations = 1,
+            convergence_error = zero(P), max_dT = zero(P),
+            linear_iterations = gmres_iterations, newton_steps = 0,
+            jacobian_builds = 0)
 end

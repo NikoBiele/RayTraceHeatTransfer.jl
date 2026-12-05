@@ -30,7 +30,8 @@ function ViewFactorDomain3D(points::Matrix{G}, faces::Matrix{P}, Ndims::P,
         end
         
         inwardNormal = -normalize(cross(points3d[2] - points3d[1], points3d[3] - points3d[1]))
-        push!(superFaces, PolyFace3D(points3d, true, inwardNormal, epsilon[i], q_in_w[i], T_in_w[i]))
+        push!(superFaces, PolyFace3D(points3d, inwardNormal, epsilon[i], q_in_w[i],
+                                     T_in_w[i]))
     end
     
     # Mesh the faces
@@ -52,10 +53,11 @@ function ViewFactorDomain3D(points::Matrix{G}, faces::Matrix{P}, Ndims::P,
             inwardNormal = -normalize(cross(p2 - p1, p3 - p1))
             if isapprox(p3, p4, atol=1e-5) 
                 push!(superFaces[i].subFaces, 
-                    PolyFace3D([p1, p2, p3], true, inwardNormal, epsilon[i], zero(G), T_in_w[i]))
+                    PolyFace3D([p1, p2, p3], inwardNormal, epsilon[i], zero(G), T_in_w[i]))
             else
                 push!(superFaces[i].subFaces, 
-                    PolyFace3D([p1, p2, p3, p4], true, inwardNormal, epsilon[i], zero(G), T_in_w[i]))
+                    PolyFace3D([p1, p2, p3, p4], inwardNormal, epsilon[i], zero(G),
+                               T_in_w[i]))
             end
         end
         
@@ -83,10 +85,31 @@ function ViewFactorDomain3D(points::Matrix{G}, faces::Matrix{P}, Ndims::P,
     number_of_elements = size(faces_oriented)[1]
     F_raw = Matrix{G}(undef, number_of_elements, number_of_elements)
     F_smooth = Matrix{G}(undef, number_of_elements, number_of_elements)
-    return ViewFactorDomain3D{G, P}(points, faces_oriented, Ndims, superFaces, F_raw, F_smooth, 
-                                spectral_mode, n_bins, nothing, nothing, nothing, uniform_epsilon, true)
+    return ViewFactorDomain3D{G, P}(points, faces_oriented, Ndims,
+                                superFaces, F_raw, F_smooth, 
+                                spectral_mode, n_bins,
+                                nothing, nothing, nothing,
+                                nothing, nothing,            # Q, T
+                                uniform_epsilon, true)
 end
     
+"""
+    (domain::ViewFactorDomain3D)(; parallel=true, verbose=true)
+
+Compute the analytical view factors between all elements of the enclosure and store
+them in `domain.F_raw`. They depend on the geometry only, so one computation serves
+every spectral bin.
+
+# Keyword arguments
+- `parallel`: compute the view factors on the threads of the session.
+- `verbose`: print progress.
+
+# Example
+```julia
+domain()
+solveEquilibrium!(domain, domain.F_raw)
+```
+"""
 function (vfd::ViewFactorDomain3D{G})(; parallel::Bool=true, verbose::Bool=true) where {G}
 
     # Calculate view factors (wavelength-independent!)

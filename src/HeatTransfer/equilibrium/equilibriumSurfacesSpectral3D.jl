@@ -105,7 +105,10 @@ function equilibriumSurfacesSpectral3D_woodbury!(domain::SurfaceDomain3D{G,P}, F
     went_up    = falses(10)           # for each of the last 10 sweeps: did the convergence error increase?
     max_dT     = G(Inf)               # largest temperature change of the latest sweep [K]
     convergence_error = one(G)
+    iterations = 0                    # sweeps performed
+    converged  = false                # tolerance or rounding floor reached
     for iter = 1:max_iters
+        iterations = iter
  
         # ---- Woodbury solve of the bordered LS normal equations -----------
         for buf in Mu_partial; fill!(buf, zero(G)); end
@@ -164,6 +167,7 @@ function equilibriumSurfacesSpectral3D_woodbury!(domain::SurfaceDomain3D{G,P}, F
                 verbose && println("Converged to rounding level after $iter iterations: convergence error = $convergence_error, ",
                         "largest temperature change = $max_dT K (the requested tolerance $convergence_tol is below what the arithmetic resolves)")
             end
+            converged = true
             break
         end
 
@@ -212,7 +216,9 @@ function equilibriumSurfacesSpectral3D_woodbury!(domain::SurfaceDomain3D{G,P}, F
     verbose && println("=== 3D Spectral Solution Complete (WOODBURY) ===")
 
     verbose && println(domain)
-    return nothing
+    return (; solver = :spectral_woodbury, converged = converged, iterations = iterations,
+            convergence_error = convergence_error, max_dT = max_dT,
+            linear_iterations = 0, newton_steps = 0, jacobian_builds = 0)
 end
 
 function equilibriumSurfacesSpectral3D_direct!(domain::SurfaceDomain3D{G,P}, F::AbstractMatrix;
@@ -258,19 +264,14 @@ function equilibriumSurfacesSpectral3D_direct!(domain::SurfaceDomain3D{G,P}, F::
     b = get_b(domain)
     emissive = (I - Diagonal(b[:,1])*F')*j_tot
 
-    # iterate to find the correct blackbody spectral fractions
-    emitFrac = getBinsEmissionFractions(domain, temperatures)
-    temperatures = updateTemperaturesSpectral!(domain, emissive, emitFrac)
-    temperatures_prev = temperatures
-    for iter = 1:10
-        emitFrac = getBinsEmissionFractions(domain, temperatures)
-        temperatures = updateTemperaturesSpectral!(domain, emissive, emitFrac)
-        max_iteration_change = maximum(abs.(temperatures - temperatures_prev))
-        if max_iteration_change < 1e-3
-            break
-        end
-        temperatures_prev = temperatures
-    end
+    # One temperature update is exact here: with black surfaces in every bin the
+    # weighted emissivity of a surface equals 1 for any emission fractions that
+    # sum to 1, so the temperature follows from the emissive power alone and
+    # nothing remains to iterate on. Equal shares are passed, since the fractions
+    # of a spectral model at the placeholder temperature of an unknown surface
+    # need not sum to 1
+    equal_shares = fill(one(G) / K, N_surfs, K)
+    temperatures = updateTemperaturesSpectral!(domain, emissive, equal_shares)
                     
     # Recover j for each bin: j_bin = emitFrac[:, bin] .* e
     sol_j = zeros(G, K * N_surfs)
@@ -326,7 +327,10 @@ function equilibriumSurfacesSpectral3D_direct!(domain::SurfaceDomain3D{G,P}, F::
         show(stdout, MIME"text/plain"(), domain)
         println()
     end
-    return nothing
+    # a direct solve: one linear solve and one exact temperature update
+    return (; solver = :spectral_direct, converged = true, iterations = 1,
+            convergence_error = zero(G), max_dT = zero(G),
+            linear_iterations = 0, newton_steps = 0, jacobian_builds = 0)
 end
 
 ###### ORIGINAL SPECTRAL SOLVER - kept for reference ######

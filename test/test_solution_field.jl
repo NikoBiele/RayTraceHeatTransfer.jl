@@ -115,4 +115,85 @@ end
     end
 end
 
-println("✓ Global solution field J tests complete")
+@testset "Q and T in global element order" begin
+    # a closed problem conserves energy: the heat sources sum to zero
+    balanced(Q) = abs(sum(Q)) <= 1e-6 * sum(abs, Q)
+
+    # 2D: the values of the elements, walls first, then cells
+    function element_values(mesh, wall_value, cell_value)
+        n_walls = length(mesh.surface_mapping)
+        values = zeros(n_walls + length(mesh.volume_mapping))
+        for ((region, cell, wall), s) in mesh.surface_mapping
+            values[s] = wall_value(mesh.fine_mesh[region][cell], wall)
+        end
+        for ((region, cell), v) in mesh.volume_mapping
+            values[n_walls + v] = cell_value(mesh.fine_mesh[region][cell])
+        end
+        return values
+    end
+    function check_2d(mesh, n_elements)
+        @test mesh.Q isa Vector{Float64} && length(mesh.Q) == n_elements
+        @test mesh.T isa Vector{Float64} && length(mesh.T) == n_elements
+        @test mesh.Q == element_values(mesh, (e, w) -> e.q_w[w], e -> e.q_g)
+        @test mesh.T == element_values(mesh, (e, w) -> e.T_w[w], e -> e.T_g)
+        @test balanced(mesh.Q)
+    end
+    function check_3d(domain, n_elements)
+        elements = elementFaces(domain)
+        @test domain.Q isa Vector{Float64} && length(domain.Q) == n_elements
+        @test domain.T isa Vector{Float64} && length(domain.T) == n_elements
+        @test domain.Q == [e.q_w for e in elements]
+        @test domain.T == [e.T_w for e in elements]
+        @test balanced(domain.Q)
+    end
+
+    verts = SVector(Point2(0.0, 0.0), Point2(1.0, 0.0), Point2(1.0, 1.0), Point2(0.0, 1.0))
+
+    # 2D grey: nothing before the solve, vectors after it
+    f = PolyVolume2D{Float64}(verts, SVector(true, true, true, true), 1, 0.2, 0.8)
+    f.epsilon = fill(0.5, 4); f.T_in_w = [1000.0, 500.0, 500.0, 500.0]; f.q_in_w = zeros(4)
+    f.T_in_g = -1.0; f.q_in_g = 0.0
+    grey = RayTracingDomain2D([f], [(4, 4)], verbose = false)
+    @test grey.Q === nothing && grey.T === nothing
+    grey(100_000; method = :pathlength, verbose = false)
+    smooth!(grey; verbose = false)
+    solveEquilibrium!(grey, grey.F_smooth; verbose = false)
+    check_2d(grey, 32)
+
+    # 2D spectral: the heat sources are totals over the bins
+    fs = PolyVolume2D{Float64}(verts, SVector(true, true, true, true), 3, 1.0, 0.0)
+    fs.kappa_g = [0.05, 1.0, 5.0]; fs.sigma_s_g = [0.5, 0.8, 0.2]
+    fs.epsilon = [[0.3, 0.5, 0.9] for _ in 1:4]; fs.T_in_w = [1000.0, 500.0, 500.0, 500.0]
+    fs.q_in_w = zeros(4); fs.T_in_g = -1.0; fs.q_in_g = 0.0
+    spec = RayTracingDomain2D([fs], [(3, 3)], verbose = false)
+    spec.spectral_model = PlanckBands([5e-7, 2e-6, 8e-6, 5e-5])
+    spec(100_000; method = :pathlength, verbose = false)
+    smooth!(spec; verbose = false)
+    solveEquilibrium!(spec, spec.F_smooth; max_iters = 2000, convergence_tol = 1e-12,
+                      verbose = false)
+    check_2d(spec, 21)
+
+    # 3D grey and spectral
+    points = [0.0 0.0 0.0; 0.0 0.0 1.0; 0.0 1.0 0.0; 0.0 1.0 1.0;
+              1.0 0.0 0.0; 1.0 0.0 1.0; 1.0 1.0 0.0; 1.0 1.0 1.0]
+    faces  = [1 2 4 3; 5 6 8 7; 1 5 7 3; 2 6 8 4; 3 4 8 7; 1 2 6 5]
+    T_in_w = [1000.0, 500.0, 500.0, 500.0, 500.0, 500.0]
+    q_in_w = zeros(6)
+
+    grey3 = ViewFactorDomain3D(points, faces, 2, q_in_w, T_in_w, fill(0.7, 6))
+    @test grey3.Q === nothing && grey3.T === nothing
+    grey3(; verbose = false)
+    smooth!(grey3, verbose = false)
+    solveEquilibrium!(grey3, grey3.F_smooth, verbose = false)
+    check_3d(grey3, 24)
+
+    spec3 = ViewFactorDomain3D(points, faces, 2, q_in_w, T_in_w,
+                               [[0.5, 0.6, 0.7] for _ in 1:6])
+    spec3.spectral_model = PlanckBands([5e-7, 2e-6, 8e-6, 5e-5])
+    spec3(; verbose = false)
+    smooth!(spec3, verbose = false)
+    solveEquilibrium!(spec3, spec3.F_smooth, verbose = false)
+    check_3d(spec3, 24)
+end
+
+println("✓ Global solution field tests complete")

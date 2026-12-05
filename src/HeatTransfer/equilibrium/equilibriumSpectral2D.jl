@@ -79,19 +79,14 @@ function equilibriumSpectral2D_direct!(rtm::RayTracingDomain2D, F_matrices::Abst
     j_tot = M \ boundary
     emissive = (I - Diagonal(b[:,1])*F_matrices')*j_tot
     
-    # iterate to find the correct blackbody spectral fractions
-    emitFrac = getBinsEmissionFractions(rtm, temperatures)
-    temperatures = updateTemperaturesSpectral!(rtm, emissive, emitFrac)
-    temperatures_prev = temperatures
-    for iter = 1:10
-        emitFrac = getBinsEmissionFractions(rtm, temperatures)
-        temperatures = updateTemperaturesSpectral!(rtm, emissive, emitFrac)
-        max_iteration_change = maximum(abs.(temperatures - temperatures_prev))
-        if max_iteration_change < 1e-3
-            break
-        end
-        temperatures_prev = temperatures
-    end
+    # One temperature update is exact here: without reflection or scattering, and
+    # with properties equal in every bin, the weighted property of an element equals
+    # its bin value for any emission fractions that sum to 1, so the temperature
+    # follows from the emissive power alone and nothing remains to iterate on.
+    # Equal shares are passed, since the fractions of a spectral model at the
+    # placeholder temperature of an unknown element need not sum to 1
+    equal_shares = fill(one(G) / K, total_elements, K)
+    temperatures = updateTemperaturesSpectral!(rtm, emissive, equal_shares)
 
     # Reconstruct final sol_j from final j_tot and emitFrac
     N = rtm.surfaces_only ? length(rtm.surface_mapping) : total_elements
@@ -134,7 +129,10 @@ function equilibriumSpectral2D_direct!(rtm::RayTracingDomain2D, F_matrices::Abst
         show(stdout, MIME"text/plain"(), rtm)
         println()
     end
-    return nothing
+    # a direct solve: one linear solve and one exact temperature update
+    return (; solver = :spectral_direct, converged = true, iterations = 1,
+            convergence_error = zero(G), max_dT = zero(G),
+            linear_iterations = 0, newton_steps = 0, jacobian_builds = 0)
 end
 
 ###### NEWTON-ACCELERATED WOODBURY SOLVER ######
@@ -248,6 +246,8 @@ function equilibriumSpectral2D_woodbury!(rtm::RayTracingDomain2D,
     local apply_DtDinvMt!        # (out, k, w, t1, t2) -> out = (Dk'Dk)^{-1} Mk' w
     # Dense-path objects (used by the dense predictor call at the end)
     local DtD_factors, DtDinv_Mt, inner_factor
+    # inner CG iterations, summed over every inner solve (stays 0 on the dense path)
+    cg_iterations = Ref(0)
 
     if use_sparse
         D_factors = Vector{Any}(undef, K)
@@ -281,6 +281,7 @@ function equilibriumSpectral2D_woodbury!(rtm::RayTracingDomain2D,
         solve_inner = Mu -> begin
             w, stats = Krylov.cg(inner_op, Mu; rtol = 1e-12, atol = 0.0)
             stats.solved || @warn "Woodbury inner CG did not fully converge" stats.niter
+            cg_iterations[] += stats.niter
             w
         end
     else
@@ -387,7 +388,12 @@ function equilibriumSpectral2D_woodbury!(rtm::RayTracingDomain2D,
     prev_error = G(Inf)               # convergence error of the previous sweep (floor detection)
     went_up    = falses(10)           # for each of the last 10 sweeps: did the convergence error increase?
     max_dT     = G(Inf)               # largest temperature change of the latest sweep [K]
+    iterations      = 0               # sweeps performed
+    converged       = false           # tolerance or rounding floor reached
+    newton_steps    = 0               # accepted Newton steps
+    jacobian_builds = 0               # assemblies of the Newton Jacobian
     for iter = 1:max_iters
+        iterations = iter
 
         # one sweep step
         T_in_sweep = copy(temperatures)                 # temperatures fed into this sweep, for the reported change
@@ -410,6 +416,10 @@ function equilibriumSpectral2D_woodbury!(rtm::RayTracingDomain2D,
                     use_sparse ? nothing : inner_factor,
                     DtD_solve!, solve_inner,
                     sol_j, emissive, emitFrac, temperatures)
+                # counted only when the assembly produced a Jacobian
+                if J_newton !== nothing
+                    jacobian_builds += 1
+                end
             end
             if J_newton !== nothing
                 req = findall(is_radeq_n)
@@ -457,6 +467,7 @@ function equilibriumSpectral2D_woodbury!(rtm::RayTracingDomain2D,
                     emissive, emitFrac, temperatures, j_b = s_best
                     sol_j .= j_b
                     λ_prev = λ_best
+                    newton_steps += 1
                     verbose && println("  Newton: accepted λ = $λ_best, ",
                             "residual $(round(ϕ_best/ϕ0, sigdigits=3))× sweep residual")
                     consec_rejects = 0
@@ -500,6 +511,7 @@ function equilibriumSpectral2D_woodbury!(rtm::RayTracingDomain2D,
                 verbose && println("Converged to rounding level after $iter iterations: convergence error = $convergence_error, ",
                         "largest temperature change = $max_dT K (the requested tolerance $convergence_tol is below what the arithmetic resolves)")
             end
+            converged = true
             break
         end
 
@@ -540,7 +552,10 @@ function equilibriumSpectral2D_woodbury!(rtm::RayTracingDomain2D,
         show(stdout, MIME"text/plain"(), rtm)
         println()
     end
-    return nothing
+    return (; solver = :spectral_woodbury, converged = converged, iterations = iterations,
+            convergence_error = convergence_error, max_dT = max_dT,
+            linear_iterations = cg_iterations[], newton_steps = newton_steps,
+            jacobian_builds = jacobian_builds)
 end
 
 

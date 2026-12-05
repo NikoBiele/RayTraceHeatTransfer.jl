@@ -1,3 +1,17 @@
+# A warning when a trace lost more than 0.1 % of its rays. A ray is lost when it
+# leaves the domain, which points to an open boundary or a meshing error; the
+# exchange factors are normalised over the rays that were recorded.
+function warn_lost_rays(lost::Integer, total::Integer)
+    if lost > 0.001 * total
+        percent = round(100 * lost / total; digits = 2)
+        @warn "Ray tracing lost $lost of $total rays ($percent %). Lost rays leave " *
+              "the domain, which points to an open boundary or a meshing error. The " *
+              "exchange factors are normalised over the rays that were recorded and " *
+              "are likely wrong."
+    end
+    return nothing
+end
+
 function pathRayTracing!(rtm::RayTracingDomain2D, rays_total::S, nudge::G, verbose::Bool,
                          seeds::Union{UnitRange{P},Vector{P}}, rngs::Vector{<:AbstractRNG},
                          nthreads::K; chunk_rays::Integer = 10_000_000,
@@ -77,6 +91,7 @@ function pathRayTracing!(rtm::RayTracingDomain2D, rays_total::S, nudge::G, verbo
         lost = num_emitters * rays_per_emitter - n_rays(store)
         verbose && println("Recorded $(n_rays(store)) rays, $(n_segments(store)) segments ",
                            "($(round(8 * n_segments(store) / 2^20; digits = 1)) MiB); lost rays: $lost")
+        warn_lost_rays(lost, num_emitters * rays_per_emitter)
 
         rtm.path_store = store
         exchangeFactors!(rtm; verbose)
@@ -124,6 +139,7 @@ function pathRayTracing!(rtm::RayTracingDomain2D, rays_total::S, nudge::G, verbo
     lost = num_emitters * rays_per_emitter - recorded
     verbose && println("Recorded $recorded rays in $n_chunks chunks, $segments segments ",
                        "(≤ $(round(8 * div(segments, n_chunks) / 2^20; digits = 1)) MiB held at once); lost rays: $lost")
+    warn_lost_rays(lost, num_emitters * rays_per_emitter)
 
     rtm.path_store = nothing                      # nothing kept: re-binning needs a new trace
     rtm.ray_counts = fill(Int(rays_per_emitter), N)   # every emitter cast the same number
@@ -172,7 +188,7 @@ function _record_paths!(rtm::RayTracingDomain2D, buffers, all_emitters, thread_a
                                                 emitVolumeRay2D(face, nudge, local_rng)
                 n_before = length(cl)
                 result = traceRayPath!(cl, ll, rtm, p_emit, dir_emit, nudge, coarse_index,
-                                       volume_mapping, num_surfaces)
+                                       num_surfaces)
                 a = result === 0 ? -1 :
                     getGlobalIndex2D(surface_mapping, volume_mapping, num_surfaces, result[1], result[2], result[3], result[4])
                 if a == -1
@@ -221,7 +237,7 @@ function _extinction_table(rtm::RayTracingDomain2D, nv::Int, n_bins::Int)
     return β
 end
 
-function _set_F_raw!(rtm::RayTracingDomain2D, F_bins::Vector{SparseMatrixCSC{Float64,Int}})
+function _set_F_raw!(rtm::RayTracingDomain2D, F_bins::Vector{<:AbstractMatrix{Float64}})
     is_spectral = rtm.spectral_mode != :grey
     F_raw = is_spectral ? Vector{AbstractMatrix}(F_bins) : F_bins[1]
     rtm.F_raw = F_raw
@@ -253,11 +269,7 @@ function exchangeFactors!(rtm::RayTracingDomain2D; verbose::Bool = true)
 
     dm = rtm.directional_model
     if dm === nothing
-        I, J, V = _deposit_all_bins(store, βT, ns, N)
-        F_bins = Vector{SparseMatrixCSC{Float64,Int}}(undef, n_bins)
-        Threads.@threads for k in 1:n_bins
-            F_bins[k] = _assemble_bin(I[k], J[k], V[k], N)
-        end
+        F_bins = _exchange_factors_from_rows(store, βT, ns, N)
         rtm.G_raw = nothing; rtm.G_smooth = nothing
     else
         validate(dm)

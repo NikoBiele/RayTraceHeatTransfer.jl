@@ -149,12 +149,18 @@ function equilibriumGrey2D!(mesh::RayTracingDomain2D, F::AbstractMatrix; spectra
 
     # Step 5: Solve linear system
     verbose && println("Solving linear system...")
+    solver = :grey_direct                          # which linear solver ran
+    converged = true                               # a direct solve has nothing to converge
+    gmres_iterations = 0                           # GMRES iterations, summed over restarts
     if F isa SparseMatrixCSC
         # matrix-free and threaded: neither Fᵀ nor M is formed
         op = ExchangeSystemOp(F, coeff)
         wkr = GmresWorkspace(op, h; memory = 50)   # GMRES(50): cap on the Krylov subspace
         gmres!(wkr, op, h; restart = true, rtol = 1e-12)
         j = wkr.x                                  # the solution
+        solver = :grey_gmres
+        converged = wkr.stats.solved
+        gmres_iterations = wkr.stats.niter
         wkr.stats.solved ||
             @warn "Grey GMRES did not reach rtol = 1e-12" wkr.stats.niter
         if verbose
@@ -221,5 +227,9 @@ function equilibriumGrey2D!(mesh::RayTracingDomain2D, F::AbstractMatrix; spectra
         show(stdout, MIME"text/plain"(), mesh)
         println()
     end
-    return nothing
+    # a linear problem: one solve, with no outer iteration and no temperature sweeps
+    return (; solver = solver, converged = converged, iterations = 1,
+            convergence_error = 0.0, max_dT = 0.0,
+            linear_iterations = gmres_iterations, newton_steps = 0,
+            jacobian_builds = 0)
 end

@@ -141,10 +141,12 @@ function meshQuad(volume::PolyVolume2D{G}, Nx::P, Ny::P) where {G,P<:Integer}
         # reset the solid walls vector
         solid_walls = [false, false, false, false]
 
-        # check for solid walls to remain solid
+        # check for solid walls to remain solid; with a single row the cell is
+        # both the first and the last, so the two checks are independent
         if m == 1
             solid_walls[1] = volume.solidWalls[1]
-        elseif m == Ny
+        end
+        if m == Ny
             solid_walls[3] = volume.solidWalls[3]
         end
 
@@ -153,10 +155,12 @@ function meshQuad(volume::PolyVolume2D{G}, Nx::P, Ny::P) where {G,P<:Integer}
             # reset the solid walls vector
             solid_walls = [solid_walls[1], false, solid_walls[3], false]
 
-            # check for solid walls to remain solid
+            # check for solid walls to remain solid; with a single column the
+            # cell is both the first and the last, so the two checks are independent
             if n == 1
                 solid_walls[4] = volume.solidWalls[4]
-            elseif n == Nx
+            end
+            if n == Nx
                 solid_walls[2] = volume.solidWalls[2]
             end
 

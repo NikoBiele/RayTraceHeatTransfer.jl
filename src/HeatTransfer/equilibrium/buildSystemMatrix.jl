@@ -73,8 +73,28 @@ function buildSystemMatrixSurface(domain, F::AbstractMatrix;
     return M
 end
 
-function buildSystemMatrix(domain, F::AbstractMatrix;
-                                   spectral_bin::Int=1) # where {P<:Real}
+"""
+    buildSystemMatrix(domain, F; spectral_bin = 1)
+
+Return the matrix `M` of the linear system that the equilibrium solve sets up for
+the power leaving every element, from the exchange factors `F` and the boundary
+conditions of `domain`:
+
+    M = I - Diagonal(c) * F'
+
+`c[i]` is 1 for an element with a prescribed heat source, whose temperature is
+unknown. For an element with a prescribed temperature it is the fraction of the
+incident power that the element reflects or scatters in bin `spectral_bin`.
+
+# Arguments
+- `F`: one exchange factor matrix: `domain.F_smooth` of a grey domain, or
+  `domain.F_smooth[k]` of a spectral one, together with `spectral_bin = k`.
+
+The rows and columns of `M` are in global element order, and `M` is sparse when
+`F` is. [`solveEquilibrium!`](@ref) builds the system it needs itself; this
+function is for inspecting it, for example its spectrum or its conditioning.
+"""
+function buildSystemMatrix(domain, F::AbstractMatrix; spectral_bin::Int=1)
     if domain.surfaces_only
         return buildSystemMatrixSurface(domain, F; spectral_bin)
     else

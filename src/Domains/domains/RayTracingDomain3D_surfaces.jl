@@ -26,7 +26,10 @@ function RayTracingDomain3D_surfaces(points::Matrix{G}, faces::Matrix{P}, Ndims:
         points, faces_oriented, Ndims, superFaces,
         spzeros(G, 0, 0), spzeros(G, 0, 0),
         nothing, nothing, nothing, false,
-        spectral_mode, n_bins, nothing, nothing, nothing, uniform_epsilon, true,
+        spectral_mode, n_bins,
+        nothing, nothing, nothing,
+        nothing, nothing,                   # Q, T
+        uniform_epsilon, true,
         Int[])                          # ray_counts, set by the tracer
 end
 
@@ -47,7 +50,7 @@ function buildSurfaceMesh(points::AbstractMatrix, faces::AbstractMatrix, Ndims::
         end
         checkPlanarFace(points3d, i, G(planarity_tol))
         inwardNormal = -normalize(cross(points3d[2] - points3d[1], points3d[3] - points3d[1]))
-        push!(superFaces, PolyFace3D(points3d, true, inwardNormal,
+        push!(superFaces, PolyFace3D(points3d, inwardNormal,
                                      epsilon[i], q_in_w[i], T_in_w[i]))
     end
 
@@ -65,7 +68,7 @@ function buildSurfaceMesh(points::AbstractMatrix, faces::AbstractMatrix, Ndims::
             inwardNormal = -normalize(cross(p2 - p1, p3 - p1))
             vlist = isapprox(p3, p4, atol = 1e-5) ? [p1, p2, p3] : [p1, p2, p3, p4]
             push!(superFaces[i].subFaces,
-                  PolyFace3D(vlist, true, inwardNormal, epsilon[i], 0.0, T_in_w[i]))
+                  PolyFace3D(vlist, inwardNormal, epsilon[i], zero(G), T_in_w[i]))
         end
 
         total_area = sum(sf.area for sf in superFaces[i].subFaces)
@@ -89,6 +92,35 @@ function buildSurfaceMesh(points::AbstractMatrix, faces::AbstractMatrix, Ndims::
     return superFaces, uniform_epsilon
 end
 
+"""
+    (domain::RayTracingDomain3D_surfaces)(N_rays; sampler=nothing, seeds=nothing,
+                                          rngs=nothing,
+                                          nthreads=Threads.nthreads(),
+                                          nudge=nothing, verbose=true)
+
+Trace `N_rays` rays through the enclosure, the same number from every element, and
+store the exchange factors in `domain.F_raw`. They depend on the geometry only, so
+one trace serves every spectral bin. The rays cast from every element are recorded
+in `domain.ray_counts`, which the default smoother uses.
+
+# Keyword arguments
+- `sampler`: `:sobol` or `:random`. The default `nothing` uses Sobol points.
+- `seeds`: with Sobol points, one integer that selects the realisation; the result
+  does not depend on the number of threads. With `:random`, one seed per thread, a
+  single starting seed, or `nothing` for the defaults.
+- `rngs`: with `:random`, your own generators: one per thread, or a single one
+  that is copied to every thread.
+- `nthreads`: the number of threads to trace with.
+- `nudge`: the distance an emission point is moved off its surface, along the
+  inward normal; `nothing` uses `10_000 * eps` of the floating-point type.
+- `verbose`: print progress.
+
+# Example
+```julia
+domain(10^7)               # exchange factors, Sobol points
+domain(10^7; seeds = 2)    # another realisation
+```
+"""
 function (dom::RayTracingDomain3D_surfaces{G,P})(rays_tot::Integer; nudge = nothing,
                             nthreads::S=Threads.nthreads(),
                             seeds::Union{Vector{K},K,UnitRange{K},Nothing}=nothing,

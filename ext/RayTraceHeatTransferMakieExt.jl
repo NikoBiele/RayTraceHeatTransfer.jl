@@ -3,9 +3,11 @@ module RayTraceHeatTransferMakieExt
 using GeometryBasics
 using Makie
 using RayTraceHeatTransfer
-import RayTraceHeatTransfer: SurfaceDomain3D, plotDomain3D, plotMesh, DomainPlot3D
+import RayTraceHeatTransfer: PolyFace3D, plotMesh, plotField,
+                             SurfaceDomain3D, DomainPlot3D, plotDomain3D
 
 include("plotMesh.jl")
+include("plotField.jl")
 include("plotDomain3D.jl")
 
 end

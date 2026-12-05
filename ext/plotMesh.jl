@@ -1,8 +1,34 @@
-# multiple dispatch based on domain type
+"""
+    plotMesh(ax, domain::RayTracingDomain2D; supervolumes = false, wallNumbers = [],
+             volumeNumbers = [], color = :lightblue, strokecolor = :black,
+             strokewidth = 1)
 
-# 2d plotMesh
-function RayTraceHeatTransfer.plotMesh(ax, domain::RayTracingDomain2D; supervolumes=false,
-                wallNumbers=[], volumeNumbers=[], color=:lightblue, strokecolor=:black, strokewidth=1)
+Draw the mesh of a 2D domain into the axis `ax`, to inspect it before tracing. The
+spines of the axis are hidden.
+
+# Keyword arguments
+- `supervolumes`: draw the regions the domain was built from, each labelled with
+  its number, in place of the cells.
+- `volumeNumbers`: the numbers of the cells to label; cell 3 is labelled `g3`.
+- `wallNumbers`: the numbers of the wall elements to label; wall element 3 is
+  labelled `w3`.
+- `color`: the fill colour of the cells.
+- `strokecolor`, `strokewidth`: colour and width of the outlines.
+
+Cells and wall elements carry the numbers they have in the exchange factors, so
+the labels show which row belongs to which element. For a 3D domain see
+[`plotDomain3D`](@ref).
+
+# Example
+    fig = Figure()
+    ax = Axis(fig[1, 1]; aspect = DataAspect())
+    plotMesh(ax, domain; volumeNumbers = 1:5, wallNumbers = 1:4)
+    fig
+"""
+function RayTraceHeatTransfer.plotMesh(ax, domain::RayTracingDomain2D;
+                                       supervolumes=false, wallNumbers=[],
+                                       volumeNumbers=[], color=:lightblue,
+                                       strokecolor=:black, strokewidth=1)
 
     function plot_volume(ax, volume::PolyVolume2D, index=nothing)
         Makie.poly!(ax, Point2f[volume.vertices...], color=(color, 0.5), strokecolor=strokecolor, strokewidth=strokewidth)

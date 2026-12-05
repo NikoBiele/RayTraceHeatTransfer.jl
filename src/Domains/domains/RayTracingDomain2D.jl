@@ -82,8 +82,10 @@ function RayTracingDomain2D(rtm::IntermediateMesh2D, verbose::Bool)
         rtm.coarse_mesh, rtm.fine_mesh, rtm.coarse_grid, rtm.fine_grids,
         rtm.F_raw, rtm.F_smooth,
         surface_areas, volumes, surface_mapping, volume_mapping,
+        length(surface_mapping), length(volume_mapping),  # wall elements, cells
         :not_yet_set, n_spectral_bins, nothing, nothing, # spectral fields (mode, bins, model), path store
         nothing, nothing, nothing, nothing,              # directional model, G_raw, G_smooth, J
+        nothing, nothing,                                # Q, T
         false, [0.0],
         coarse_face_cache, fine_face_cache,
         coarse_wall_normals, coarse_wall_midpoints,
@@ -96,7 +98,12 @@ function RayTracingDomain2D(rtm::IntermediateMesh2D, verbose::Bool)
         nothing,  # fine_bboxes_opt
         nothing,  # energy_error
         :none,    # trace_method, set by the tracer
-        Int[]     # ray_counts, set by the tracer
+        Int[],    # ray_counts, set by the tracer
+        nothing,  # points, set by the table constructor
+        nothing,  # cells, set by the table constructor
+        nothing,  # walls, set by the table constructor
+        nothing,  # parents, set by the table constructor
+        nothing   # neighbours, built with the spatial acceleration
     )
 
     rtm_optim.uniform_across_bin = validateExtinctionUniformity!(rtm_optim; verbose=verbose)

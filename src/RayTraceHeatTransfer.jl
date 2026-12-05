@@ -40,14 +40,18 @@ const STEFAN_BOLTZMANN = stefan_boltzmann(Float64)  # [W/(m² K⁴)]
 const C1 = 1.1910429723971884e-16   # 2 h c² [W m² / sr]
 const C2 = 1.4387768775039337e-2    # h c / k [m K]
 
+# a matrix with a larger share of nonzero entries than this is stored dense
+const DENSE_FILL_LIMIT = 0.25
+
 # Declare plotting function names so they can be extended by an extension:
 function plotMesh end
 function plotField end
 function plotDomain3D end
 
 # throw error if plotting is not enabled
-_notenabled(f) = throw(ArgumentError("$f requires the plotting extension. Install and load GLMakie and Plots to enable it,
-                                        or ensure that the correct function arguments are provided."))
+_notenabled(f) = throw(ArgumentError(
+    "$f requires the plotting extension. Load a Makie backend (CairoMakie or " *
+    "GLMakie) and check the arguments of the call."))
 plotMesh(args...; kwargs...) = _notenabled(:plotMesh)
 plotField(args...; kwargs...) = _notenabled(:plotField)
 plotDomain3D(args...; kwargs...) = _notenabled(:plotDomain3D)
@@ -61,9 +65,9 @@ include(joinpath(@__DIR__, "HeatTransfer","include_heatTransfer.jl"))
 include(joinpath(@__DIR__, "AdaptiveTracing", "include_adaptiveTracing.jl"))
 
 # export
-export PolyVolume2D,
-       PolyFace3D, 
-       RayTracingDomain2D,
+export RayTracingDomain2D,
+       boundaryEdges,
+       setConditions!,
        ViewFactorDomain3D,
        viewFactor3D,
        buildSystemMatrix,

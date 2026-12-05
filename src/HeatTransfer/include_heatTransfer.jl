@@ -20,6 +20,7 @@ include(joinpath(@__DIR__, "equilibrium", "updateTemperaturesSpectral.jl"))
 # heat transfer 2D
 include(joinpath(@__DIR__, "writeResults", "writeResultsToDomain3D.jl"))
 include(joinpath(@__DIR__, "writeResults", "writeTemperaturesHeatSources.jl"))
+include(joinpath(@__DIR__, "writeResults", "collectSolution.jl"))
 # adaptive spectral binning
 include(joinpath(@__DIR__, "spectral", "SpectralModels.jl"))
 include(joinpath(@__DIR__, "spectral", "spectralHooks.jl"))

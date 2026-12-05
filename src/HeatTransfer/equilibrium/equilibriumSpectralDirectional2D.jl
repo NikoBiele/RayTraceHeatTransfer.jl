@@ -160,7 +160,11 @@ function equilibriumSpectralDirectional2D!(rtm::RayTracingDomain2D, F_matrices::
     prev_error = Inf                  # convergence error of the previous sweep (floor detection)
     went_up    = falses(10)           # for each of the last 10 sweeps: did the convergence error increase?
     max_dT     = Inf                  # largest temperature change of the latest sweep [K]
+    convergence_error = Inf           # convergence error of the latest sweep
+    iterations = 0                    # sweeps performed
+    converged  = false                # tolerance or rounding floor reached
     for iter in 1:max_iters
+        iterations = iter
         T_in_sweep = copy(temperatures)                 # temperatures fed into this sweep, for the reported change
         emissive, emitFrac, temperatures = sweep!(emissive, emitFrac, temperatures, iter)
         max_dT = maximum(abs.(temperatures .- T_in_sweep))   # largest temperature change of this sweep [K]
@@ -194,6 +198,7 @@ function equilibriumSpectralDirectional2D!(rtm::RayTracingDomain2D, F_matrices::
                             "largest temperature change = $max_dT K (the requested tolerance $convergence_tol is below what the arithmetic resolves)")
                 end
             end
+            converged = done
             break
         end
     end
@@ -221,5 +226,8 @@ function equilibriumSpectralDirectional2D!(rtm::RayTracingDomain2D, F_matrices::
         show(stdout, MIME"text/plain"(), rtm)
         println()
     end
-    return nothing
+    return (; solver = :spectral_directional, converged = converged,
+            iterations = iterations, convergence_error = convergence_error,
+            max_dT = max_dT, linear_iterations = 0, newton_steps = 0,
+            jacobian_builds = 0)
 end

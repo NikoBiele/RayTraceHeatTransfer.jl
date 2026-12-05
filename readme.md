@@ -14,7 +14,7 @@ A Julia package for radiative heat transfer using quasi-Monte Carlo ray tracing 
 - **Arbitrary precision** — analytical 3D view factors and grey 3D solves in any floating-point type, e.g. BigFloat
 - **Exchange factor smoothing** — enforces reciprocity on the ray-traced factors to machine precision, which improves accuracy
 - **Four-step workflow** — mesh → ray trace / view factors → smooth → solve
-- **Plotting extensions** — GLMakie and Plots backends for mesh and field visualisation
+- **Plotting extension** — mesh and field plots in 2D and 3D with any Makie backend
 
 ## Installation
 
@@ -23,11 +23,10 @@ using Pkg
 Pkg.add("RayTraceHeatTransfer")
 ```
 
-For plotting, also install a Makie backend and/or Plots:
+For plotting, also install a Makie backend:
 
 ```julia
-Pkg.add("GLMakie")   # for plotMesh (2D and 3D) and plotField (3D)
-Pkg.add("Plots")     # for plotField (2D)
+Pkg.add("GLMakie")   # for plotMesh and plotField
 ```
 
 ## Workflow
@@ -56,23 +55,20 @@ A 1 × 1 m square filled with an absorbing gas (κ = 1 m⁻¹), the bottom wall 
 
 ```julia
 using RayTraceHeatTransfer
-using GeometryBasics, StaticArrays
 
-vertices   = SVector(Point2(0.0, 0.0), Point2(1.0, 0.0), Point2(1.0, 1.0), Point2(0.0, 1.0))   # a 1 m square
-solidWalls = SVector(true, true, true, true)                       # all four walls are solid
-kappa, sigma_s = 1.0, 0.0                                          # κ = 1 m⁻¹, σₛ = 0
-face = PolyVolume2D{Float64}(vertices, solidWalls, 1, kappa, sigma_s) # one spectral bin
-face.T_in_w  = [1000.0, 0.0, 0.0, 0.0]                             # bottom wall hot, the others cold [K]
-face.epsilon = [1.0, 1.0, 1.0, 1.0]                                # black walls
-face.T_in_g  = -1.0                                                # gas temperature unknown ...
-face.q_in_g  = 0.0                                                 # ... in radiative equilibrium
+points = [0.0 0.0; 1.0 0.0; 1.0 1.0; 0.0 1.0]                      # the corners of a 1 m square
+cells  = [1 2 3 4]                                                 # one cell through the four points
+walls  = [1 2; 2 3; 3 4; 4 1]                                      # the four walls, the bottom one first
 
-mesh = RayTracingDomain2D([face], [(11, 11)])                      # 11 × 11 cells
+mesh = RayTracingDomain2D(points, cells; walls = walls,            # the domain from the three tables
+                          Ndiv = 11,                               # divided into 11 × 11 elements
+                          kappa = 1.0,                             # κ = 1 m⁻¹, no scattering
+                          T_in_w = [1000.0, 0.0, 0.0, 0.0])        # bottom wall hot, the others cold [K]
 mesh(10^7; method = :exchange)                                     # exchange factors by ray tracing
 smooth!(mesh)                                                      # enforce reciprocity and energy conservation
 solveEquilibrium!(mesh, mesh.F_smooth)                             # solve for the steady state
 
-T_gas = [cell.T_g for cell in mesh.fine_mesh[1]]                   # gas temperature of every cell [K]
+T_gas = mesh.T[mesh.n_wall_elements+1:end]                         # gas temperature of every cell [K]
 ```
 
 This is [Example 1](https://gert.net/examples/example-01.html) on gert.net, where the result is plotted and validated against Crosbie & Schrenker (1984).
@@ -144,7 +140,6 @@ Software:
 - [Sobol.jl](https://github.com/JuliaMath/Sobol.jl): Sobol sequences in Julia.
 - [ConvolutionInterpolations.jl](https://github.com/NikoBiele/ConvolutionInterpolations.jl): interpolation used for the spectral binning and the Planck tables.
 - Danisch, S. & Krumbiegel, J. (2021). Makie.jl: flexible high-performance data visualization for Julia. *Journal of Open Source Software*, 6(65), 3349.
-- Christ, S., Schwabeneder, D., Rackauckas, C., Borregaard, M. K. & Breloff, T. (2023). Plots.jl — a user extendable plotting API for the Julia programming language. *Journal of Open Research Software*, 11(1), 5.
 
 ## Authors
 

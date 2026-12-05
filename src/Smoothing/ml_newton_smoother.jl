@@ -77,20 +77,35 @@ geometric_pair_weight(bi, bj) = exp((bi + bj) / 2) / 2
 arithmetic_pair_mean(bi, bj) = (bi + bj) / 2
 arithmetic_pair_weight(bi, bj) = 0.5
 
-# Pair mean of a general exponent, m = ((b_i + b_j) / 2)^(1 / p).
+# Pair mean of a general exponent, m = ((b_i + b_j) / 2)^(1 / p). The mean exists
+# for a positive pair sum. A pair off the support of the data may have a
+# non-positive sum; its mean only multiplies a zero entry, and zero is returned
+# so that no power of a non-positive number is taken.
 struct PowerPairMean
     inv_p::Float64
 end
 
-(m::PowerPairMean)(bi, bj) = ((bi + bj) / 2)^m.inv_p
+function (m::PowerPairMean)(bi, bj)
+    s = (bi + bj) / 2
+    if s <= 0
+        return zero(s)
+    end
+    return s^m.inv_p
+end
 
 # Pair weight of a general exponent, m^(1 - p) / 2 = ((b_i + b_j) / 2)^q / 2 with
-# q = (1 - p) / p.
+# q = (1 - p) / p. Zero for a non-positive pair sum, as for the pair mean.
 struct PowerPairWeight
     q::Float64
 end
 
-(wt::PowerPairWeight)(bi, bj) = ((bi + bj) / 2)^wt.q / 2
+function (wt::PowerPairWeight)(bi, bj)
+    s = (bi + bj) / 2
+    if s <= 0
+        return zero(s)
+    end
+    return s^wt.q / 2
+end
 
 # Pair mean and pair weight of exponent p. The harmonic (p = -1), geometric
 # (p = 0) and arithmetic (p = 1) means have their own forms, which avoid a power
@@ -215,19 +230,13 @@ function pair_sums_positive(D::Matrix{Float64}, b::Vector{Float64})
     return true
 end
 
-# Whether the unknown b lies in the domain of the pair mean. The harmonic mean
-# 2 / (b_i + b_j) is positive when b_i + b_j is, so only the pair sums on the
-# support of D must be positive and single entries of b may be negative. This
-# is the domain of the maximum-likelihood estimate, whose multipliers mu = b
-# have no sign of their own. The other means belong to a positive vector a, so
-# every entry of b = a^p must be positive.
-function in_mean_domain(D::AbstractMatrix, b::Vector{Float64},
-                        pair_mean::typeof(harmonic_pair_mean))
+# Whether the unknown b lies in the domain of the pair mean of an exponent other
+# than zero. The mean is a power of (b_i + b_j) / 2, so only the pair sums on the
+# support of D must be positive, and single entries of b may be negative. For
+# the harmonic mean this is the domain of the maximum-likelihood estimate, whose
+# multipliers mu = b have no sign of their own.
+function in_mean_domain(D::AbstractMatrix, b::Vector{Float64})
     return pair_sums_positive(D, b)
-end
-
-function in_mean_domain(D::AbstractMatrix, b::Vector{Float64}, pair_mean)
-    return all(>(0), b)
 end
 
 # Newton's method for the unknown b of a mean scaling, updated in place. Each
@@ -269,7 +278,7 @@ function newton_scaling!(b::Vector{Float64}, D::AbstractMatrix, w::Vector{Float6
         defect_trial = defect
         for _ in 1:30
             @. b_trial = b - t * step_scale * db
-            if !positive || in_mean_domain(D, b_trial, pair_mean)
+            if !positive || in_mean_domain(D, b_trial)
                 scaled_row_sums!(r_trial, D, b_trial, pair_mean)
                 defect_trial = row_defect(r_trial, w)
                 if defect_trial < defect

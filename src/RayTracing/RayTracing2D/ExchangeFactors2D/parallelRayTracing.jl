@@ -260,14 +260,27 @@ function row_normalize!(F::SparseMatrixCSC, rays_per_emitter::Int, verbose::Bool
     return row_normalize!(F, fill(rays_per_emitter, size(F, 1)), verbose)
 end
 
-# Row normalisation for emitters with individual ray counts; the printed loss is
-# that of the emitter losing the largest fraction of its rays
+# Row normalisation for emitters with individual ray counts. A ray is lost when it
+# leaves the domain or ends on a wall that is no element. The rows are normalised
+# over the rays that arrived, so a loss does not show in the exchange factors:
+# the loss of the emitter losing the largest fraction is printed when verbose,
+# and a warning is given, verbose or not, when that fraction is above 1 %.
 function row_normalize!(F::SparseMatrixCSC, ray_counts::Vector{Int}, verbose::Bool)
     rs = vec(sum(F, dims = 2))          # row sums, O(nnz)
+    lost_fraction = abs.(1 .- rs)       # share of its rays every emitter lost
+    worst = argmax(lost_fraction)
     if verbose
-        worst = argmax(abs.(1 .- rs))
-        lost = round(Int, ray_counts[worst] * abs(1 - rs[worst]))
+        lost = round(Int, ray_counts[worst] * lost_fraction[worst])
         println("Maximum ray tracing ray loss per emitter: $lost/$(ray_counts[worst])")
+    end
+    if lost_fraction[worst] > 0.01
+        total_lost = round(Int, sum(ray_counts .* lost_fraction))
+        worst_percent = round(100 * lost_fraction[worst]; digits = 1)
+        @warn "Ray tracing lost $total_lost of $(sum(ray_counts)) rays; one emitter " *
+              "lost $worst_percent % of its rays. Lost rays leave the domain or end " *
+              "on a wall that is no element, which points to an open boundary or a " *
+              "meshing error. The exchange factors are normalised over the rays that " *
+              "arrived and are likely wrong."
     end
     rv = rowvals(F); nz = nonzeros(F)
     @inbounds for k in eachindex(nz)
@@ -304,5 +317,15 @@ RayRecorder(ids::Vector{P}; bin::Integer=1, nt::P=Threads.nthreads()) where P =
         [Point2{Float64}[] for _ in 1:nt],
         [Point2{Float64}[] for _ in 1:nt])
 
+"""
+    collect_rays(recorder::RayRecorder)
+
+Return `(origins, endpoints)`, the rays a [`RayRecorder`](@ref) collected during a
+trace: two vectors of points, where entry `i` of each belongs to the same ray. A
+ray runs from the point it was emitted from to the point of its first interaction.
+
+The rays of the threads follow each other, so they are grouped neither by emitter
+nor in the order they were traced.
+"""
 collect_rays(r::RayRecorder) =
     (reduce(vcat, r.origins), reduce(vcat, r.endpoints))
