@@ -1,5 +1,5 @@
 include("dykstra_smoother.jl")
-include("newton_ml_smoother.jl")
+include("ml_newton_smoother.jl")
 include("rate_prediction.jl")
 include("element_vectors.jl")
 include("scaling_smoothers.jl")
