@@ -187,6 +187,46 @@ end
     println("  single-cell meshes of quadrilaterals and triangles lose no rays")
 end
 
+@testset "A domain with a hole" begin
+    # a 3 x 3 grid of cells with the middle one removed: the edges around the hole
+    # belong to one cell only, so they must become walls like the outer ones
+    points, all_cells = td_grid(3)
+    cells = all_cells[[1, 2, 3, 4, 6, 7, 8, 9], :]
+    hole_corners = all_cells[5, :]
+
+    domain = RayTracingDomain2D(points, cells; Ndiv = 2, kappa = 1.0, T_in_w = 1000.0,
+                                verbose = false)
+    @test size(domain.walls, 1) == 12 + 4
+    n_hole_walls = count(w -> domain.walls[w, 1] in hole_corners &&
+                              domain.walls[w, 2] in hole_corners, axes(domain.walls, 1))
+    @test n_hole_walls == 4
+    @test domain.n_wall_elements == 2 * (12 + 4)
+    @test sum(domain.volumes) ≈ 8 / 9
+
+    # no ray leaves through the hole, and isothermal walls give isothermal gas
+    @test td_lost_rays(domain, 10^5) == 0
+    T_gas = td_gas_temperatures(domain, 10^5)
+    @test maximum(abs.(T_gas .- 1000.0)) < 1e-6
+
+    # a hot hole inside a cold enclosure: the gas lies between the two, and the
+    # heat the hole gives off is the heat the outer walls take up
+    on_hole(x, y) = max(abs(x - 0.5), abs(y - 0.5)) < 0.25
+    wall_temperature(x, y) = on_hole(x, y) ? 1000.0 : 300.0
+    domain = RayTracingDomain2D(points, cells; Ndiv = 2, kappa = 1.0,
+                                T_in_w = wall_temperature, verbose = false)
+    n_hot = 0
+    for ((c, fine, wall), s) in domain.surface_mapping
+        if domain.fine_mesh[c][fine].T_in_w[wall] == 1000.0
+            n_hot += 1
+        end
+    end
+    @test n_hot == 2 * 4
+    T_gas = td_gas_temperatures(domain, 10^5)
+    @test all(T -> 300.0 < T < 1000.0, T_gas)
+    @test abs(sum(domain.Q)) < 1e-8 * sum(abs, domain.Q)
+    println("  a mesh with a hole gets walls around the hole and loses no rays")
+end
+
 @testset "Spectral properties" begin
     points = [0.0 0.0; 1.0 0.0; 1.0 1.0; 0.0 1.0]
     walls = [1 2; 2 3; 3 4; 4 1]
@@ -227,6 +267,12 @@ end
     @test_throws "at most two" build(square, [1 2 3 4; 1 2 3 4; 1 2 3 4])
     # a cell without area
     @test_throws "has zero area" build([0.0 0.0; 1.0 0.0; 2.0 0.0], [1 2 3])
+    # a quadrilateral with an inward corner, at point 3
+    arrowhead = [0.0 0.0; 2.0 0.0; 0.5 0.5; 0.0 2.0]
+    @test_throws "is not convex" build(arrowhead, [1 2 3 4])
+    # a straight corner is allowed: point 2 lies on the line from point 1 to point 3
+    straight = [0.0 0.0; 1.0 0.0; 2.0 0.0; 1.0 1.0]
+    @test size(build(straight, [1 2 3 4]).walls, 1) == 4
     # a point number outside the table
     @test_throws "refers to point" build(square, [1 2 3 5])
 

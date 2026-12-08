@@ -6,6 +6,8 @@ A Julia package for radiative heat transfer using quasi-Monte Carlo ray tracing 
 
 - **2D participating media** — absorbing, emitting, and scattering gases with enclosing surfaces
 - **3D surface enclosures** — transparent media with analytical view factors or ray tracing
+- **2D meshing** — blocks generated from a perimeter, or triangles and quadrilaterals imported as tables
+- **Assign properties with functions** — absorption, scattering, temperatures and heat sources assigned as functions of position
 - **Grey and spectral** — wavelength-independent or band-resolved radiation with automatic solver selection
 - **Quasi-Monte Carlo sampling** — Sobol sequences by default, with results independent of the thread count and reproducible from a single seed
 - **Adaptive spectral binning** — bins chosen automatically from κ(λ) samples to a user-set tolerance

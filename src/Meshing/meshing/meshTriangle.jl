@@ -11,14 +11,23 @@ function meshTriangle(face::PolyVolume2D{G}, Ndim::P) where {G, P<:Integer}
     # save triangle midpoint
     triangle_midPoint = face.midPoint
     
-    # insert a point opposite of one the point opposite the longest edge
+    # The edge to mirror across, which gets the row of triangular cells. It is the
+    # longest wall edge, so the triangular cells sit at the wall and the lines of
+    # the mesh follow the inner edges. A triangle without a wall edge is mirrored
+    # across its longest edge.
     norm1 = norm(face.vertices[1] - face.vertices[2])
     norm2 = norm(face.vertices[2] - face.vertices[3])
     norm3 = norm(face.vertices[3] - face.vertices[1])
     norms = [norm1, norm2, norm3]
-    max_norm = maximum(norms)
-    # longest edge; edges equal up to rounding count as a tie, which goes to the first, so congruent triangles mesh alike
-    max_index = findfirst(n -> n >= max_norm * (1 - 1e-12), norms)
+    candidates = [k for k in 1:3 if face.solidWalls[k]]
+    if isempty(candidates)
+        candidates = [1, 2, 3]
+    end
+    max_norm = maximum(norms[candidates])
+    # edges equal up to rounding count as a tie, which goes to the first, so
+    # congruent triangles mesh alike
+    position = findfirst(k -> norms[k] >= max_norm * (1 - 1e-12), candidates)
+    max_index = candidates[position]
     
     # mirror the opposite point
     if max_index == 1
@@ -63,41 +72,41 @@ function meshTriangle(face::PolyVolume2D{G}, Ndim::P) where {G, P<:Integer}
     # mesh as if it was a quadrilateral
     face2 = meshQuad(face2, Ndim, Ndim)
 
-    # calculate the projected midpoint on the diagonal
-    point_vector = triangle_midPoint - startpoint # Vector from the start of the line to the point
-    t = dot(point_vector, line) / dot(line, line) # Calculate the projection of point_vector onto line_vector
-    t = clamp(t, 0, 1) # Clamp t to [0, 1] to ensure the nearest point is on the line segment
-    nearest_point = startpoint + t * line # Calculate the nearest point
+    # The point on the line through the mirrored edge that is nearest to the midpoint
+    # of the triangle. It may lie beyond the ends of the edge. The vector from it to
+    # the midpoint is then at a right angle to the edge, which the test below needs.
+    point_vector = triangle_midPoint - startpoint
+    t = dot(point_vector, line) / dot(line, line)
+    nearest_point = startpoint + t * line
 
+    # The parallelogram is cut along the mirrored edge: the cells with their midpoint
+    # on that edge are halved, the cells on the side of the triangle are kept and the
+    # others are left out. A cell is placed by the distance of its midpoint from the
+    # edge, counted in rows of cells. The midpoint of the triangle lies a third of the
+    # triangle's height from the edge, and a row is that height divided by Ndim. The
+    # cells on the edge are at row 0 and the first cells to keep at row 1, so the
+    # test does not depend on the size of the triangle.
+    to_midpoint = triangle_midPoint - nearest_point
     for subface in face2.subVolumes
-        # check the direction of the subface, as compared to the diagonal
-        costheta_subface_triMidpoint = dot(triangle_midPoint-nearest_point, subface.midPoint-nearest_point) # if > 0, same direction
-        # costheta_diagonal = dot(startpoint-nearest_point, subface.midPoint-nearest_point)
-        if isapprox(costheta_subface_triMidpoint, 0.0, atol=1e-6) # approx perpendicular
-            # the subface is on the diagonal
-            # but which side to keep?
+        row = Ndim * dot(to_midpoint, subface.midPoint - nearest_point) /
+              (3 * dot(to_midpoint, to_midpoint))
+        if abs(row) < 0.5
+            # the cell is on the mirrored edge: keep its half inside the triangle
 
-            # find the triangle walls which are solid
-            subface_solid_wall_ids = setdiff([1,2,3,4], [mirror_ind-1, mirror_ind]) # these are from the sub quadrilateral
-            walls_ids = sort([subface_solid_wall_ids..., diag_ind]) # the diag is from the original triangle
-            walls_solid = [i == diag_ind ? face.solidWalls[diag_ind] : subface.solidWalls[i] for i in walls_ids]
+            # the walls of that half: two from the cell, one from the mirrored edge
+            subface_solid_wall_ids = setdiff([1, 2, 3, 4], [mirror_ind - 1, mirror_ind])
+            walls_ids = sort([subface_solid_wall_ids..., diag_ind])
+            walls_solid = [i == diag_ind ? face.solidWalls[diag_ind] :
+                           subface.solidWalls[i] for i in walls_ids]
 
-            # create the new subface - UPDATED with spectral support
             subface_points = SVector{3}(subface.vertices[tria_ids]...)
             subface_solid = SVector{3}(walls_solid...)
-            subface_keeper = PolyVolume2D{G}(subface_points, subface_solid, n_bins, kappa_default, sigma_s_default)
+            subface_keeper = PolyVolume2D{G}(subface_points, subface_solid, n_bins,
+                                             kappa_default, sigma_s_default)
             addSubVolume!(face, subface_keeper)
-        else
-            # subface is not on the diagonal
-            costheta_diagonal_subface = dot(subface.midPoint-nearest_point, triangle_midPoint-nearest_point)
-            # costheta_diagonal_triangle = dot(startpoint-nearest_point, triangle_midPoint-nearest_point)
-            if costheta_diagonal_subface > 0.0 - 1e-6
-                # keep subface
-                addSubVolume!(face, subface) # add the subface
-            else
-                # delete subface
-                continue
-            end
+        elseif row > 0
+            # the cell is inside the triangle
+            addSubVolume!(face, subface)
         end
     end
 
@@ -174,52 +183,42 @@ function meshTriangle(face::Vector{Vector{G}}, Ndim::P) where {G,P<:Integer}
     # mesh as if it was a quadrilateral
     face2 = meshQuad(face2, Ndim, Ndim)
 
-    # calculate the projected midpoint on the diagonal
-    point_vector = triangle_midPoint[1:2] - startpoint # Vector from the start of the line to the point
-    t = dot(point_vector, line) / dot(line, line) # Calculate the projection of point_vector onto line_vector
-    t = clamp(t, 0, 1) # Clamp t to [0, 1] to ensure the nearest point is on the line segment
-    nearest_point = startpoint + t * line # Calculate the nearest point
+    # The point on the line through the mirrored edge that is nearest to the midpoint
+    # of the triangle. The vector from it to the midpoint is at a right angle to the
+    # edge, which the test below needs.
+    point_vector = triangle_midPoint[1:2] - startpoint
+    t = dot(point_vector, line) / dot(line, line)
+    nearest_point = startpoint + t * line
 
-    # Create the new points
+    # The parallelogram is cut along the mirrored edge: the cells with their midpoint
+    # on that edge are halved, the cells on the side of the triangle are kept and the
+    # others are left out. A cell is placed by the distance of its midpoint from the
+    # edge, counted in rows of cells. The midpoint of the triangle lies a third of the
+    # triangle's height from the edge, and a row is that height divided by Ndim. The
+    # cells on the edge are at row 0 and the first cells to keep at row 1, so the
+    # test does not depend on the size of the triangle. A halved cell is returned as
+    # a triangle with its third point repeated.
+    to_midpoint = triangle_midPoint[1:2] - nearest_point
     point1 = Point3[]
     point2 = Point3[]
     point3 = Point3[]
     point4 = Point3[]
     for subface in face2.subVolumes
-        # check the direction of the subface, as compared to the diagonal
-        costheta_subface_triMidpoint = dot(triangle_midPoint[1:2]-nearest_point, subface.midPoint-nearest_point) # if > 0, same direction
-        # costheta_diagonal = dot(startpoint-nearest_point, subface.midPoint-nearest_point)
-        if isapprox(costheta_subface_triMidpoint, 0.0, atol=1e-6) # approx perpendicular
-            # the subface is on the diagonal
-            # but which side to keep?
-
-            # find the triangle walls which are solid
-            subface_solid_wall_ids = setdiff([1,2,3,4], [mirror_ind-1, mirror_ind]) # these are from the sub quadrilateral
-            walls_ids = sort([subface_solid_wall_ids..., diag_ind]) # the diag is from the original triangle
-            walls_solid = [true, true, true] # [i == diag_ind ? face.solidWalls[diag_ind] : subface.solidWalls[i] for i in walls_ids]
-
-            # create the new subface
-            subface_points = SVector{3}(subface.vertices[tria_ids]...)
-            subface_solid = SVector{3}(walls_solid...)
-            subface_keeper = PolyVolume2D{G}(subface_points, subface_solid, 1, G(1), G(1))
-            push!(point1, Point3(subface_keeper.vertices[1]..., 0.0))
-            push!(point2, Point3(subface_keeper.vertices[2]..., 0.0))
-            push!(point3, Point3(subface_keeper.vertices[3]..., 0.0))
-            push!(point4, Point3(subface_keeper.vertices[3]..., 0.0))
-        else
-            # subface is not on the diagonal
-            costheta_diagonal_subface = dot(subface.midPoint-nearest_point, triangle_midPoint[1:2]-nearest_point)
-            # costheta_diagonal_triangle = dot(startpoint-nearest_point, triangle_midPoint-nearest_point)
-            if costheta_diagonal_subface > 0.0 - 1e-6
-                # keep subface
-                push!(point1, Point3(subface.vertices[1]..., 0.0))
-                push!(point2, Point3(subface.vertices[2]..., 0.0))
-                push!(point3, Point3(subface.vertices[3]..., 0.0))
-                push!(point4, Point3(subface.vertices[4]..., 0.0))
-            else
-                # delete subface
-                continue
-            end
+        row = Ndim * dot(to_midpoint, subface.midPoint - nearest_point) /
+              (3 * dot(to_midpoint, to_midpoint))
+        if abs(row) < 0.5
+            # the cell is on the mirrored edge: keep its half inside the triangle
+            half = subface.vertices[tria_ids]
+            push!(point1, Point3(half[1]..., 0.0))
+            push!(point2, Point3(half[2]..., 0.0))
+            push!(point3, Point3(half[3]..., 0.0))
+            push!(point4, Point3(half[3]..., 0.0))
+        elseif row > 0
+            # the cell is inside the triangle
+            push!(point1, Point3(subface.vertices[1]..., 0.0))
+            push!(point2, Point3(subface.vertices[2]..., 0.0))
+            push!(point3, Point3(subface.vertices[3]..., 0.0))
+            push!(point4, Point3(subface.vertices[4]..., 0.0))
         end
     end
 

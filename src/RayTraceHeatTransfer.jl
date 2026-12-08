@@ -96,5 +96,7 @@ export RayTracingDomain2D,
        TabulatedScattering,
        DiffuseReflection,
        SpecularReflection,
-       TabulatedReflection
+       TabulatedReflection,
+       block_mesh,
+       refine_mesh
 end

@@ -56,6 +56,14 @@ using Test
         include("test_set_conditions.jl")
     end
 
+    @testset "Block mesh" begin
+        include("test_block_mesh.jl")
+    end
+
+    @testset "Position function boundary conditions" begin
+        include("test_position_functions.jl")
+    end
+
     @testset "Selective emissivity decoupling" begin
         include("test_selective_emissivity_decoupling.jl")
     end

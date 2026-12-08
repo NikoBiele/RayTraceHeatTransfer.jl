@@ -161,6 +161,65 @@ function _per_row(value, n::Integer, name::String, rows::String)
     return fill(value, n)
 end
 
+# Whether a property is given as a function of position: anything that is neither a
+# number nor a vector, so that an interpolant or another callable object counts too
+_is_position_function(value) = !(value isa Number) && !(value isa AbstractVector)
+
+# A property given as a function of position, as one entry per row: its value at
+# the midpoint of every row. A heat source is given as a density, so `measures`
+# holds what it is multiplied by, the volume of every cell or the length of every
+# wall; for the other properties `measures` is `nothing`. A property that is not a
+# function is returned as it is.
+function _row_values(value, midpoints, measures)
+    if !_is_position_function(value)
+        return value
+    end
+    if measures === nothing
+        return [value(p[1], p[2]) for p in midpoints]
+    end
+    return [value(p[1], p[2]) * m for (p, m) in zip(midpoints, measures)]
+end
+
+# Set every property that was given as a function of position on the small cells
+# and the wall elements of a domain that has been meshed: each takes the value at
+# its own midpoint, not that of the row it came from. A heat source is a density,
+# in W/m³ for a cell and in W/m² for a wall, and is multiplied by the volume of the
+# cell or the area of the wall element. Properties that are not functions are left
+# as the rows gave them.
+function _apply_position_functions!(domain, n_bins::Int, ::Type{G}; kappa, sigma_s,
+                                    T_in_g, q_in_g, epsilon, T_in_w, q_in_w) where {G}
+    for ((region, cell), v) in domain.volume_mapping
+        element = domain.fine_mesh[region][cell]
+        x, y = element.midPoint
+        if _is_position_function(kappa)
+            element.kappa_g = _bin_values(kappa(x, y), n_bins, G, "kappa")
+        end
+        if _is_position_function(sigma_s)
+            element.sigma_s_g = _bin_values(sigma_s(x, y), n_bins, G, "sigma_s")
+        end
+        if _is_position_function(T_in_g)
+            element.T_in_g = G(T_in_g(x, y))
+        end
+        if _is_position_function(q_in_g)
+            element.q_in_g = G(q_in_g(x, y)) * element.volume
+        end
+    end
+    for ((region, cell, wall), s) in domain.surface_mapping
+        element = domain.fine_mesh[region][cell]
+        x, y = element.wallMidPoints[wall]
+        if _is_position_function(epsilon)
+            element.epsilon[wall] = _bin_values(epsilon(x, y), n_bins, G, "epsilon")
+        end
+        if _is_position_function(T_in_w)
+            element.T_in_w[wall] = G(T_in_w(x, y))
+        end
+        if _is_position_function(q_in_w)
+            element.q_in_w[wall] = G(q_in_w(x, y)) * element.area[wall]
+        end
+    end
+    return domain
+end
+
 # The number of spectral bins: the length of the per-bin vectors among the
 # spectral properties, 1 when every entry is a number
 function _bin_count(properties...)
@@ -222,6 +281,31 @@ function _table_region(points::Matrix{G}, numbers::Vector{Int}, solid::BitVector
                            n_bins, zero(G), zero(G))
 end
 
+# A quadrilateral must be convex, since the division of a cell and its inward
+# normals both rely on it. Going counter-clockwise, every corner must turn left or
+# go straight on. A corner that turns right is an inward corner, or the sign of a
+# cell whose points are listed in an order that crosses itself.
+function _check_convex(points::Matrix{G}, numbers::Vector{Int}, c::Integer) where {G}
+    n = length(numbers)
+    if n != 4
+        return nothing
+    end
+    for k in 1:n
+        a = numbers[mod1(k - 1, n)]
+        b = numbers[k]
+        d = numbers[mod1(k + 1, n)]
+        ux = points[b, 1] - points[a, 1]
+        uy = points[b, 2] - points[a, 2]
+        vx = points[d, 1] - points[b, 1]
+        vy = points[d, 2] - points[b, 2]
+        turn = ux * vy - uy * vx
+        turn >= -sqrt(eps(G)) * hypot(ux, uy) * hypot(vx, vy) ||
+            error("cell $c is not convex: it turns inward at point $b. Split it " *
+                  "into two triangles, or check the order of its points")
+    end
+    return nothing
+end
+
 # The topology of a mesh from its tables: the coordinates, the points of every cell
 # in counter-clockwise order, the cells at every edge, and the boundary edges
 function _table_topology(points::AbstractMatrix{<:Real},
@@ -237,6 +321,9 @@ function _table_topology(points::AbstractMatrix{<:Real},
 
     cell_numbers = [_counter_clockwise(xy, _cell_point_numbers(cells, c, n_points), c)
                     for c in 1:n_cells]
+    for c in 1:n_cells
+        _check_convex(xy, cell_numbers[c], c)
+    end
     users = _edge_users(cell_numbers)
     boundary = _boundary_edges(cell_numbers, users)
     _check_boundary_points(xy, boundary)
@@ -290,21 +377,22 @@ end
 Build a 2D domain from tables, the form in which a mesher delivers a mesh. The
 constructor orients the cells, finds which edges are shared and which are on the
 boundary, and checks that the boundary is closed, so that no ray can leave the
-domain.
+domain. The domain may have holes: the edges around a hole belong to one cell
+only, so they become walls like the outer ones.
 
 # Arguments
 - `points`: one row of two coordinates per point.
 - `cells`: one row of point numbers per cell, in three or four columns. In a table
   of four columns a triangle repeats one of its points. Cells that meet must share
-  a whole edge and refer to the same two points.
+  a whole edge and refer to the same two points. A quadrilateral must be convex.
 
 # Keyword arguments
 - `walls`: one row of two point numbers per boundary segment, which fixes the
   order of the walls for properties that differ from wall to wall. Every wall
   must be on the boundary and every boundary edge must have a wall. Without the
   table, every boundary edge becomes a wall and the wall properties must be
-  single values. Either way the boundary is closed. [`boundaryEdges`](@ref)
-  returns the table for a mesh that comes without one.
+  single values or functions of position. Either way the boundary is closed.
+  [`boundaryEdges`](@ref) returns the table for a mesh that comes without one.
 - `Ndiv`: the divisions of every cell: one integer, or one tuple of two per cell
   (two equal numbers for a triangle). With `1` every cell is one element.
 - `kappa`, `sigma_s`: absorption and scattering coefficients [m⁻¹] of the cells.
@@ -318,11 +406,25 @@ domain.
   direction, for a domain with a `directional_model`.
 - `verbose`, `surfaces_only`, `acceleration`: as for the constructor from regions.
 
-Every property is one value for all cells (or walls), or a vector with one entry
-per cell (or wall). For a spectral domain an entry of `kappa`, `sigma_s` or
-`epsilon` is itself a vector with one value per bin. A vector is always read as
-one entry per cell or wall, so one spectrum for all cells is
-`fill(spectrum, n_cells)`.
+Every property except `phase` and `reflection` is one value for all cells (or
+walls), a vector with one entry per cell (or wall), or a function of position.
+For a spectral domain an entry of `kappa`, `sigma_s` or `epsilon` is itself a
+vector with one value per bin. A vector is always read as one entry per cell or
+wall, so one spectrum for all cells is `fill(spectrum, n_cells)`. `phase` and
+`reflection` are one value or a vector.
+
+A function is called as `f(x, y)` and returns the property at that point. It is
+taken at the midpoint of every element, after the cells have been divided with
+`Ndiv`, so the elements of one cell can differ and the property does not depend on
+how the domain was cut into cells. Anything that is neither a number nor a vector
+is taken as a function, so an interpolant or another callable object works, and
+the function may jump. For a spectral domain it returns a vector with one value
+per bin.
+
+A heat source given as a function is a density: `q_in_g` in W/m³, multiplied by
+the volume of every element, and `q_in_w` in W/m², multiplied by the area of every
+wall element. Given as a number or a vector it is the total of the cell or the
+wall [W], which the elements share by volume or area.
 
 # Result
 A domain like one built from regions, which also stores `points`, `cells` (as
@@ -369,14 +471,49 @@ function RayTracingDomain2D(points::AbstractMatrix{<:Real},
     verbose && println("Building a domain from $n_cells cells and $n_walls walls...")
 
     # ---- properties, one entry per cell or wall --------------------------------
-    kappa_cells = _per_row(kappa, n_cells, "kappa", "cells")
-    sigma_cells = _per_row(sigma_s, n_cells, "sigma_s", "cells")
-    T_cells = _per_row(T_in_g, n_cells, "T_in_g", "cells")
-    q_cells = _per_row(q_in_g, n_cells, "q_in_g", "cells")
+    # A property given as a function of position is taken at the midpoint of every
+    # cell or wall here, and again on the small cells once the mesh is made. A heat
+    # source given as a function is a density, so here it is multiplied by the
+    # volume of the cell or the length of the wall.
+    cell_midpoints = Vector{NTuple{2, G}}(undef, n_cells)
+    cell_volumes = Vector{G}(undef, n_cells)
+    for c in 1:n_cells
+        numbers = cell_numbers[c]
+        n = length(numbers)
+        cell_midpoints[c] = (sum(xy[p, 1] for p in numbers) / n,
+                             sum(xy[p, 2] for p in numbers) / n)
+        twice_area = zero(G)
+        for k in 1:n
+            a = numbers[k]
+            b = numbers[mod1(k + 1, n)]
+            twice_area += xy[a, 1] * xy[b, 2] - xy[b, 1] * xy[a, 2]
+        end
+        cell_volumes[c] = twice_area / 2
+    end
+    wall_midpoints = Vector{NTuple{2, G}}(undef, n_walls)
+    wall_lengths = Vector{G}(undef, n_walls)
+    for w in 1:n_walls
+        a = wall_table[w, 1]
+        b = wall_table[w, 2]
+        wall_midpoints[w] = ((xy[a, 1] + xy[b, 1]) / 2, (xy[a, 2] + xy[b, 2]) / 2)
+        wall_lengths[w] = hypot(xy[b, 1] - xy[a, 1], xy[b, 2] - xy[a, 2])
+    end
+
+    kappa_cells = _per_row(_row_values(kappa, cell_midpoints, nothing), n_cells,
+                           "kappa", "cells")
+    sigma_cells = _per_row(_row_values(sigma_s, cell_midpoints, nothing), n_cells,
+                           "sigma_s", "cells")
+    T_cells = _per_row(_row_values(T_in_g, cell_midpoints, nothing), n_cells,
+                       "T_in_g", "cells")
+    q_cells = _per_row(_row_values(q_in_g, cell_midpoints, cell_volumes), n_cells,
+                       "q_in_g", "cells")
     phase_cells = _per_row(phase, n_cells, "phase", "cells")
-    epsilon_walls = _per_row(epsilon, n_walls, "epsilon", "walls")
-    T_walls = _per_row(T_in_w, n_walls, "T_in_w", "walls")
-    q_walls = _per_row(q_in_w, n_walls, "q_in_w", "walls")
+    epsilon_walls = _per_row(_row_values(epsilon, wall_midpoints, nothing), n_walls,
+                             "epsilon", "walls")
+    T_walls = _per_row(_row_values(T_in_w, wall_midpoints, nothing), n_walls,
+                       "T_in_w", "walls")
+    q_walls = _per_row(_row_values(q_in_w, wall_midpoints, wall_lengths), n_walls,
+                       "q_in_w", "walls")
     reflection_walls = _per_row(reflection, n_walls, "reflection", "walls")
     n_bins = _bin_count(kappa_cells, sigma_cells, epsilon_walls)
 
@@ -420,6 +557,11 @@ function RayTracingDomain2D(points::AbstractMatrix{<:Real},
     domain = RayTracingDomain2D(regions, _divisions(Ndiv, n_cells); verbose = verbose,
                                 surfaces_only = surfaces_only,
                                 acceleration = acceleration)
+
+    # ---- properties given as functions, on every small cell and wall element -----
+    _apply_position_functions!(domain, n_bins, G; kappa = kappa, sigma_s = sigma_s,
+                               T_in_g = T_in_g, q_in_g = q_in_g, epsilon = epsilon,
+                               T_in_w = T_in_w, q_in_w = q_in_w)
 
     # ---- the row every element came from ----------------------------------------
     n_surfaces = length(domain.surface_mapping)
