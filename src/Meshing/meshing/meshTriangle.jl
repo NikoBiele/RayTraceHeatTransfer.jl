@@ -12,22 +12,22 @@ function meshTriangle(face::PolyVolume2D{G}, Ndim::P) where {G, P<:Integer}
     triangle_midPoint = face.midPoint
     
     # The edge to mirror across, which gets the row of triangular cells. It is the
-    # longest wall edge, so the triangular cells sit at the wall and the lines of
-    # the mesh follow the inner edges. A triangle without a wall edge is mirrored
-    # across its longest edge.
+    # longest edge: the four-sided cells then have the largest angle of the triangle
+    # at their corners, so they are as little skewed as the triangle allows. Edges
+    # equal up to rounding count as a tie. A tie goes to a wall edge, so the
+    # triangular cells sit at the wall where that costs nothing in shape, and
+    # otherwise to the first edge, so congruent triangles mesh alike.
     norm1 = norm(face.vertices[1] - face.vertices[2])
     norm2 = norm(face.vertices[2] - face.vertices[3])
     norm3 = norm(face.vertices[3] - face.vertices[1])
     norms = [norm1, norm2, norm3]
-    candidates = [k for k in 1:3 if face.solidWalls[k]]
-    if isempty(candidates)
-        candidates = [1, 2, 3]
+    max_norm = maximum(norms)
+    longest = [k for k in 1:3 if norms[k] >= max_norm * (1 - 1e-12)]
+    position = findfirst(k -> face.solidWalls[k], longest)
+    if position === nothing
+        position = 1
     end
-    max_norm = maximum(norms[candidates])
-    # edges equal up to rounding count as a tie, which goes to the first, so
-    # congruent triangles mesh alike
-    position = findfirst(k -> norms[k] >= max_norm * (1 - 1e-12), candidates)
-    max_index = candidates[position]
+    max_index = longest[position]
     
     # mirror the opposite point
     if max_index == 1

@@ -241,28 +241,42 @@ end
     println("  a long wall does not refine a triangle")
 end
 
-@testset "the triangular cells of a triangle lie at its wall" begin
+@testset "the triangular cells of a triangle lie at its longest side" begin
+    # the number of triangular cells with two points on the line a x + b y = c
+    function triangles_on_line(fine, a, b, c)
+        n_on_line = 0
+        for r in axes(fine.cells, 1)
+            numbers = bm_row(fine.cells, r)
+            if length(numbers) == 3
+                distances = [a * fine.points[p, 1] + b * fine.points[p, 2] - c
+                             for p in numbers]
+                if count(d -> abs(d) < 1e-9, distances) == 2
+                    n_on_line += 1
+                end
+            end
+        end
+        return n_on_line
+    end
+
     # a quadrilateral below and a triangle above that share the longest side of the
-    # triangle; the triangle's longer wall runs from point 2 to point 5
+    # triangle, on the line y = 0; the two other sides of the triangle are walls
     points = [0.0 0.0; 4.0 0.0; 4.0 -1.0; 0.0 -1.0; 1.0 1.0]
     cells = [4 3 2 1; 1 2 5 5]
     fine = refine_mesh(points, cells, [(4, 1), (4, 4)])
     @test size(fine.cells, 1) == 4 + 10
-    n_at_wall = 0
-    for r in axes(fine.cells, 1)
-        numbers = bm_row(fine.cells, r)
-        if length(numbers) == 3
-            # the points of this cell on the line from (4, 0) to (1, 1): x + 3y = 4
-            on_wall = count(p -> abs(fine.points[p, 1] + 3 * fine.points[p, 2] - 4) < 1e-9,
-                            numbers)
-            if on_wall == 2
-                n_at_wall += 1
-            end
-        end
-    end
     @test bm_triangles(fine.cells) == 4
-    @test n_at_wall == 4
-    println("  the row of triangular cells sits at the wall")
+    @test triangles_on_line(fine, 0.0, 1.0, 0.0) == 4
+    println("  the row of triangular cells sits at the longest side")
+
+    # a tie: the shared side and the wall from point 2 to point 5 are equally long,
+    # the other wall is shorter; the tie goes to the wall, which lies on the line
+    # sin(40°) x + cos(40°) y = 2 sin(40°)
+    points = [0.0 0.0; 2.0 0.0; 2.0 -1.0; 0.0 -1.0; 2 - 2 * cosd(40) 2 * sind(40)]
+    cells = [4 3 2 1; 1 2 5 5]
+    fine = refine_mesh(points, cells, [(4, 1), (4, 4)])
+    @test bm_triangles(fine.cells) == 4
+    @test triangles_on_line(fine, sind(40), cosd(40), 2 * sind(40)) == 4
+    println("  between equally long sides the row sits at the wall")
 end
 
 @testset "forms of input" begin
