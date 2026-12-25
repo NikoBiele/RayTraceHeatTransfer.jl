@@ -60,6 +60,10 @@ using Test
         include("test_infeasible_cooling.jl")
     end
 
+    @testset "Infeasible cooling, spectral" begin
+        include("test_infeasible_cooling_spectral.jl")
+    end
+    
     @testset "Block mesh" begin
         include("test_block_mesh.jl")
     end

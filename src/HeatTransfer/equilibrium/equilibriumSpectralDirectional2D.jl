@@ -205,6 +205,23 @@ function equilibriumSpectralDirectional2D!(rtm::RayTracingDomain2D, F_matrices::
         end
     end
 
+    # infeasible conditions raise an error here, before anything is written to the mesh
+    if converged
+        j_tot = zeros(N)                 # radiosity, summed over bins and directions
+        r_tot = zeros(N)                 # reflected or scattered power
+        absorbed = zeros(N)              # absorbed power
+        for k in 1:K
+            X = reshape(sol[k], N, A)
+            _incident!(ops[k], X)
+            incident = vec(sum(ops[k].g, dims = 2))
+            j_tot .+= vec(sum(X, dims = 2))
+            r_tot .+= bs[k] .* incident
+            absorbed .+= (1.0 .- bs[k]) .* incident
+        end
+        emissive_powers(j_tot, r_tot, boundary, prescribed_sources(rtm), ns;
+                        absorbed = absorbed)
+    end
+
     # ---- results --------------------------------------------------------------
     verbose && println("  Writing spectral results to mesh...")
     energy_error = zeros(K)

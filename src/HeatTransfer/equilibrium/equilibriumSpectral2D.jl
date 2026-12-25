@@ -77,7 +77,9 @@ function equilibriumSpectral2D_direct!(rtm::RayTracingDomain2D, F_matrices::Abst
     
     # the system simplifies
     j_tot = M \ boundary
-    emissive = (I - Diagonal(b[:,1])*F_matrices')*j_tot
+    # infeasible conditions raise an error here, before anything is written to the mesh
+    r_tot = b[:,1] .* (F_matrices' * j_tot)
+    emissive = emissive_powers(j_tot, r_tot, boundary, prescribed_sources(rtm), num_surfaces)
     
     # One temperature update is exact here: without reflection or scattering, and
     # with properties equal in every bin, the weighted property of an element equals
@@ -524,6 +526,12 @@ function equilibriumSpectral2D_woodbury!(rtm::RayTracingDomain2D,
                                                    emitFrac, temperatures, emissive)
             temperatures = updateTemperaturesSpectral!(rtm, emissive, getBinsEmissionFractions(rtm, temperatures))
         end
+    end
+
+    # infeasible conditions raise an error here, before anything is written to the mesh
+    if converged
+        check_spectral_emission(sol_j, F_matrices, b, boundary, prescribed_sources(rtm),
+                                num_surfaces)
     end
 
     # ---- Write spectral results back to the domain ---------------------------

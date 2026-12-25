@@ -178,6 +178,11 @@ function equilibriumSurfacesSpectral3D_woodbury!(domain::SurfaceDomain3D{G,P}, F
         end
     end
 
+    # infeasible conditions raise an error here, before anything is written to the domain
+    if converged
+        check_spectral_emission(sol_j, fill(F, K), b, boundary, prescribed_sources(domain), N)
+    end
+
     # Energy conservation error for each spectral bin, whichever way the loop ended
     # (relative: power unaccounted for in the bin over the bin's total power)
     domain.energy_error = G.([let j = sol_j[(i - 1) * N + 1 : i * N]
@@ -264,7 +269,9 @@ function equilibriumSurfacesSpectral3D_direct!(domain::SurfaceDomain3D{G,P}, F::
         
     # Update emissive powers and temperatures
     b = get_b(domain)
-    emissive = (I - Diagonal(b[:,1])*F')*j_tot
+    # infeasible conditions raise an error here, before anything is written to the domain
+    r_tot = b[:,1] .* (F' * j_tot)
+    emissive = emissive_powers(j_tot, r_tot, boundary, prescribed_sources(domain), N_surfs)
 
     # One temperature update is exact here: with black surfaces in every bin the
     # weighted emissivity of a surface equals 1 for any emission fractions that
