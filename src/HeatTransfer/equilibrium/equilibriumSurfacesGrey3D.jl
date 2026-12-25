@@ -15,19 +15,17 @@ function computeEmissivePowers!(E_known::Vector{P}, Q_known::Vector{P},
     end
 end
 
-# Compute temperatures (surfaces only!)
-function computeTemperatures!(T::Vector{P}, j::Vector{P}, r::Vector{P}, 
-                                 ws::SurfaceOnlyWorkspace{P}, N_surfs::Int) where {P}
-    
-    σ = stefan_boltzmann(P)                     # Stefan–Boltzmann constant in the working type
+# Temperatures from the emissive powers e, which `emissive_powers` has checked to be
+# finite and non-negative (surfaces only!). An element that cannot emit has no defined
+# temperature and is given 0 K.
+function computeTemperatures!(T::Vector{P}, e::Vector{P},
+                              ws::SurfaceOnlyWorkspace{P}, N_surfs::Int) where {P}
+
+    sigma = stefan_boltzmann(P)     # Stefan–Boltzmann constant in the working type
     for i in 1:N_surfs
-        e_i = max(j[i] - r[i], zero(P))
         if ws.epsw[i] > 0 && ws.Area[i] > 0
-            T[i] = (e_i / (ws.epsw[i] * σ * ws.Area[i]))^0.25
+            T[i] = (e[i] / (ws.epsw[i] * sigma * ws.Area[i]))^0.25
         else
-            T[i] = zero(P)
-        end
-        if isnan(T[i])
             T[i] = zero(P)
         end
     end
@@ -186,9 +184,11 @@ function equilibriumSurfacesGrey3D!(domain::D, F::AbstractMatrix;
     end
     
     # Step 9: Compute temperatures
+    # infeasible conditions raise an error here, before anything is written to the domain
+    e = emissive_powers(j, r, h, Q_vec_known .== 1, N_surfs)
     verbose && println("Computing temperatures...")
     T = ws.work_vec1
-    computeTemperatures!(T, j, r, ws, N_surfs)
+    computeTemperatures!(T, e, ws, N_surfs)
     
     # Step 10: Write results to domain
     verbose && println("Writing results to domain...")

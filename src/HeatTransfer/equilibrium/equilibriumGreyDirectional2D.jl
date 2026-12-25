@@ -188,7 +188,7 @@ function equilibriumGreyDirectional2D!(rtm::RayTracingDomain2D, F::AbstractMatri
     G isa Vector{SparseMatrixCSC{Float64,Int}} ||
         error("spectral angular exchange factors on a grey solve; retrace the domain")
 
-    op, h0, ws, b = _directional_setup(rtm, G)
+    op, h0, ws, b, known_q = _directional_setup(rtm, G)
     N, A = op.N, op.A
     verbose && println("  $N elements × $A direction bins = $(N * A) unknowns, ",
                        "$(length(op.tables)) shared redistribution table(s)")
@@ -197,9 +197,12 @@ function equilibriumGreyDirectional2D!(rtm::RayTracingDomain2D, F::AbstractMatri
     wkr = GmresWorkspace(op, h; memory = 50)
     gmres!(wkr, op, h; restart = true, rtol = 1e-12, atol = 0.0)
     wkr.stats.solved || @warn "Directional GMRES did not reach rtol = 1e-12" wkr.stats.niter
-    verbose && println("Directional GMRES iterations: ", wkr.stats.niter)     # total inner iterations, summed over all restarts
-    verbose && println("Directional GMRES converged:  ", wkr.stats.solved)    # true if the tolerance was reached before the iteration limit
-    verbose && println("Directional GMRES status:     ", wkr.stats.status)    # Krylov.jl's text description of how the run ended
+    # iterations are the inner ones, summed over all restarts
+    verbose && println("Directional GMRES iterations: ", wkr.stats.niter)
+    # true if the tolerance was reached before the iteration limit
+    verbose && println("Directional GMRES converged:  ", wkr.stats.solved)
+    # Krylov.jl's text description of how the run ended
+    verbose && println("Directional GMRES status:     ", wkr.stats.status)
 
     J = reshape(copy(wkr.x), N, A)
     _incident!(op, J)
@@ -208,8 +211,10 @@ function equilibriumGreyDirectional2D!(rtm::RayTracingDomain2D, F::AbstractMatri
     r    = b .* gtot
     Abs  = (1.0 .- b) .* gtot
 
+    # infeasible conditions raise an error here, before anything is written to the mesh
+    e = emissive_powers(j, r, h0, known_q, length(rtm.surface_mapping))
     T = zeros(N)
-    computeTemperaturesVariable!(rtm, ws, T, j, r)
+    computeTemperaturesVariable!(rtm, ws, T, e)
     writeResultsToDomain!(rtm, j, Abs, r; T = T, spectral_bin = 1)
     rtm.J = J
     rtm.energy_error  = sum(j - r - Abs) / (sum(j) > 1000 * eps(Float64) ? sum(j) : one(Float64))

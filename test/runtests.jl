@@ -56,6 +56,10 @@ using Test
         include("test_set_conditions.jl")
     end
 
+    @testset "Infeasible cooling" begin
+        include("test_infeasible_cooling.jl")
+    end
+
     @testset "Block mesh" begin
         include("test_block_mesh.jl")
     end
