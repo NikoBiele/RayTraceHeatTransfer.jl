@@ -182,8 +182,10 @@ function equilibriumSpectralDirectional2D!(rtm::RayTracingDomain2D, F_matrices::
         prev_error = convergence_error
         at_floor = convergence_error < 4 * eps(Float64) || (convergence_error < 1e-10 && count(went_up) >= 4)
 
-        done_tol = iter > 1 && convergence_error < convergence_tol
-        done     = done_tol || (iter > 1 && at_floor)
+        # The first two sweeps start from guesses, which can be equal, so their agreement
+        # says nothing. The third is the first to start from a computed solution.
+        done_tol = iter > 2 && convergence_error < convergence_tol
+        done     = done_tol || (iter > 2 && at_floor)
         if done || iter == max_iters
             done || @warn "Warning: Maximum iterations reached, final errors: convergence error = $convergence_error, largest temperature change = $max_dT K"
             emissive, emitFrac, temperatures = sweep!(emissive, emitFrac, temperatures, max(iter, 2))

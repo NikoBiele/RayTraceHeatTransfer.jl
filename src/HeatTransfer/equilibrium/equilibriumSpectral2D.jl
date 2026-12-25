@@ -499,7 +499,9 @@ function equilibriumSpectral2D_woodbury!(rtm::RayTracingDomain2D,
         prev_error = convergence_error
         at_floor = convergence_error < 4 * eps(G) || (convergence_error < 1e-10 && count(went_up) >= 4)
 
-        if iter > 1 && (convergence_error < convergence_tol || at_floor)
+        # The first two sweeps start from guesses, which can be equal, so their agreement
+        # says nothing. The third is the first to start from a computed solution.
+        if iter > 2 && (convergence_error < convergence_tol || at_floor)
             emissive, emitFrac, temperatures, sol_j = sweep!(emissive, emitFrac, temperatures, max_iters)
             emissive     = updateSpectralEmission!(rtm, iter, F_matrices, sol_j,
                                                    emitFrac, temperatures, emissive)

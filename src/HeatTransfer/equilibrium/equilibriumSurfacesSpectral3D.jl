@@ -159,8 +159,10 @@ function equilibriumSurfacesSpectral3D_woodbury!(domain::SurfaceDomain3D{G,P}, F
         prev_error = convergence_error
         at_floor = convergence_error < 4 * eps(G) || (convergence_error < 1e-10 && count(went_up) >= 4)
 
-        if iter > 1 && (convergence_error < convergence_tol || at_floor)
-            if convergence_error < convergence_tol
+        # The first two sweeps start from guesses, which can be equal, so their agreement
+        # says nothing. The third is the first to start from a computed solution.
+        if iter > 2 && (convergence_error < convergence_tol || at_floor)
+            if convergence_error < convergence_tol  
                 verbose && println("Converged after $iter iterations: convergence error = $convergence_error, ",
                         "largest temperature change = $max_dT K")
             else

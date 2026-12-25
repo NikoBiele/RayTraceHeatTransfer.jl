@@ -80,6 +80,10 @@ using Test
         include("test_spectral_isothermal.jl")
     end
 
+    @testset "Spectral cold walls" begin
+        include("test_spectral_cold_walls.jl")
+    end
+
     @testset "Spectral bin refinement" begin
         include("test_spectral_bin_refinement.jl")
     end

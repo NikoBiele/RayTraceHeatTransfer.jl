@@ -65,21 +65,26 @@ function updateSpectralEmission!(rtm::RayTracingDomain2D, iter::Int, F_matrices:
         end
         emissive .= max.(emissive, 10*eps(G))
     else
+        # The first sweep has no solution to compute the emission from, so every element of
+        # unknown temperature is guessed to be as hot as the hottest prescribed one
+        T_guess = maximum(temperatures)
         for ((coarse_face, fine_face, wall_index), surface_index) in rtm.surface_mapping
             face = rtm.fine_mesh[coarse_face][fine_face]
             if face.T_in_w[wall_index] < -0.1  # known source flux element
-                emissive[surface_index] = face.area[wall_index]*STEFAN_BOLTZMANN*(1+rand())*maximum(temperatures)^4
+                T = T_guess
             else
-                emissive[surface_index] = face.area[wall_index]*STEFAN_BOLTZMANN*face.T_in_w[wall_index]^4
+                T = face.T_in_w[wall_index]
             end
+            emissive[surface_index] = face.area[wall_index] * STEFAN_BOLTZMANN * T^4
         end
         for ((coarse_face, fine_face), volume_index) in rtm.volume_mapping
             face = rtm.fine_mesh[coarse_face][fine_face]
             if face.T_in_g < -0.1 # known source flux element
-                emissive[num_surfaces + volume_index] = 4*STEFAN_BOLTZMANN*face.volume*(1+rand())*maximum(temperatures)^4
+                T = T_guess
             else
-                emissive[num_surfaces + volume_index] = 4*STEFAN_BOLTZMANN*face.volume*face.T_in_g^4
+                T = face.T_in_g
             end
+            emissive[num_surfaces + volume_index] = 4 * STEFAN_BOLTZMANN * face.volume * T^4
         end
     end
 
