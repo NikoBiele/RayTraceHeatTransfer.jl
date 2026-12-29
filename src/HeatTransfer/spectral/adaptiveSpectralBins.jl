@@ -90,8 +90,8 @@ elements. `τ_window` sets the initial coarse levels (ratio `r0`) in optical
 depth; refinement is driven by the tolerance alone. `kernel` is the
 ConvolutionInterpolations kernel used to locate crossing wavelengths between
 samples. The default `:n3` is fast on arbitrary (nonuniform) sample grids.
-Users with smooth, sparsely sampled spectra can opt into `:b7` or `:b13`
-(these cost a per-interval projection on nonuniform grids).
+Users with smooth, sparsely sampled spectra can opt into a higher-order
+kernel such as `:b5` or `:b7`.
 
 The returned model carries `κ_ref` (use `face.kappa_g = model.κ_ref .* s_e`)
 and `achieved_error`, the bound actually reached.
