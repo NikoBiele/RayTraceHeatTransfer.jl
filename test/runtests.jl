@@ -11,6 +11,8 @@ using Test
     # Test 3D transparent surfaces (view factors and heat transfer)
     @testset "3D Surfaces (Transparent)" begin
         include("test_3d_viewfactors.jl")
+        include("test_3d_viewfactor_invariance.jl")
+        include("test_3d_viewfactor_polygons.jl")
         include("test_3d_heat_transfer.jl")
     end
     

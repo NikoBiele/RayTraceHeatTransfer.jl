@@ -51,7 +51,7 @@ function ViewFactorDomain3D(points::Matrix{G}, faces::Matrix{P}, Ndims::P,
             p4 = Point3{G}(mesh3D[i][4][j]...)
             
             inwardNormal = -normalize(cross(p2 - p1, p3 - p1))
-            if isapprox(p3, p4, atol=1e-5) 
+            if p3 == p4             # the mesher repeats the last vertex of a triangle 
                 push!(superFaces[i].subFaces, 
                     PolyFace3D([p1, p2, p3], inwardNormal, epsilon[i], zero(G), T_in_w[i]))
             else

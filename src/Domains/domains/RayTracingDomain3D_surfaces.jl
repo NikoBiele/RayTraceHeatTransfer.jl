@@ -66,7 +66,7 @@ function buildSurfaceMesh(points::AbstractMatrix, faces::AbstractMatrix, Ndims::
             p3 = Point3{G}(mesh3D[i][3][j]...)
             p4 = Point3{G}(mesh3D[i][4][j]...)
             inwardNormal = -normalize(cross(p2 - p1, p3 - p1))
-            vlist = isapprox(p3, p4, atol = 1e-5) ? [p1, p2, p3] : [p1, p2, p3, p4]
+            vlist = p3 == p4 ? [p1, p2, p3] : [p1, p2, p3, p4]
             push!(superFaces[i].subFaces,
                   PolyFace3D(vlist, inwardNormal, epsilon[i], zero(G), T_in_w[i]))
         end
