@@ -73,24 +73,27 @@ solveEquilibrium!(mesh, mesh.F_smooth)                             # solve for t
 T_gas = mesh.T[mesh.n_wall_elements+1:end]                         # gas temperature of every cell [K]
 ```
 
-This is [Example 1](https://gert.net/examples/example-01.html) on gert.net, where the result is plotted and validated against Crosbie & Schrenker (1984).
+This is the [2D Grey Participating Medium](https://gert.net/examples/grey-medium.html) example on gert.net, where the result is plotted and validated against Crosbie & Schrenker (1984).
 
 ## Examples
 
 Worked examples, rendered with their code, figures and output, are on [gert.net](https://gert.net/examples/):
 
-- [Example 1 — 2D Grey Participating Medium](https://gert.net/examples/example-01.html)
-- [Example 2 — Spectral Greenhouse Atmosphere](https://gert.net/examples/example-02.html)
-- [Example 3 — Line Spectrum vs Line-by-Line Reference](https://gert.net/examples/example-03.html)
-- [Example 4 — Anisotropic Scattering vs a Discrete-Ordinates Reference](https://gert.net/examples/example-04.html)
-- [Example 5 — Circular Enclosure from Triangular Elements](https://gert.net/examples/example-05.html)
-- [Example 6 — Five-Pointed Star with a Volumetric Heat Source](https://gert.net/examples/example-06.html)
-- [Example 7 — 3D Surface Enclosure](https://gert.net/examples/example-07.html)
-- [Example 8 — Triangulated Icosphere](https://gert.net/examples/example-08.html)
-- [Example 9 — Mixed Triangular and Quadrilateral Faces](https://gert.net/examples/example-09.html)
-- [Example 10 — Non-Convex Enclosure: an L-Shaped Duct](https://gert.net/examples/example-10.html)
-- [Example 11 — Convergence in Rays and Mesh](https://gert.net/examples/example-11.html)
-- [Example 12 — Large Scale: a Million Elements](https://gert.net/examples/example-12.html)
+- [2D Grey Participating Medium](https://gert.net/examples/grey-medium.html)
+- [Meshing a 2D Domain](https://gert.net/examples/meshing.html)
+- [Spectral Greenhouse Atmosphere](https://gert.net/examples/spectral-greenhouse.html)
+- [Line Spectrum vs Line-by-Line Reference](https://gert.net/examples/line-spectrum.html)
+- [Anisotropic Scattering vs a Discrete-Ordinates Reference](https://gert.net/examples/anisotropic-scattering.html)
+- [Circular Enclosure from Triangular Elements](https://gert.net/examples/circular-enclosure.html)
+- [Five-Pointed Star with a Volumetric Heat Source](https://gert.net/examples/five-pointed-star.html)
+- [View Factors Between Two Surfaces](https://gert.net/examples/view-factors.html)
+- [3D Surface Enclosure](https://gert.net/examples/surface-enclosure.html)
+- [Triangulated Icosphere](https://gert.net/examples/icosphere.html)
+- [Mixed Triangular and Quadrilateral Faces](https://gert.net/examples/mixed-faces.html)
+- [Non-Convex Enclosure: an L-Shaped Duct](https://gert.net/examples/l-shaped-duct.html)
+- [Convergence in Rays and Mesh](https://gert.net/examples/convergence.html)
+- [Large Scale: a Million Elements](https://gert.net/examples/million-elements.html)
+- [Tracing to a Tolerance](https://gert.net/examples/tracing-to-tolerance.html)
 
 ---
 
